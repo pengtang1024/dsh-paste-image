@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-13
+
 ### 修复
 
 - 兼容 DSH 0.3.x：客户端依赖补上 `@deepseek-ai/dsh-client-ui-plugin-manager`，这是当前版本中 `settings.section` 与 `plugins.row.config` 槽位的提供方；旧版 `@deepseek-ai/dsh-client-ui-settings-plugins` 依赖保留，0.2.x 的行为不变。逐版本兼容性表登记已核对的 0.3.0-rc.1。

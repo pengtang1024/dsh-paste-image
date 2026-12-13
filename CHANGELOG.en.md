@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-13
+
 ### Fixed
 
 - Compatibility with DSH 0.3.x: the client dependency list now includes `@deepseek-ai/dsh-client-ui-plugin-manager`, which provides the `settings.section` and `plugins.row.config` slots in current releases. The legacy `@deepseek-ai/dsh-client-ui-settings-plugins` dependency stays for 0.2.x. The verified 0.3.0-rc.1 release is recorded in the per-release compatibility table.
