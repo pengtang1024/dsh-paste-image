@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-15
+
+### 修复
+
+- 兼容 DSH 0.3.0-rc.2：在 `dsh.compatibility.dshReleases` 中补充 `0.3.0-rc.2: compatible`；`engines.dsh` 范围保持不变。
+
 ## [0.6.3] - 2026-12-13
 
 ### 修复

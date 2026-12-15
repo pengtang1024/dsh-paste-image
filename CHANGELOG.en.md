@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-15
+
+### Fixed
+
+- Compatibility with DSH 0.3.0-rc.2: added `0.3.0-rc.2: compatible` to `dsh.compatibility.dshReleases`; the `engines.dsh` range is unchanged.
+
 ## [0.6.3] - 2026-12-13
 
 ### Fixed
