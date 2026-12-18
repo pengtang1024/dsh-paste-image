@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-18
+
+### Fixed
+
+- Compatibility with DSH 0.3.0-rc.3: added `0.3.0-rc.3: compatible` to `dsh.compatibility.dshReleases`; the `engines.dsh` range is unchanged. Checked every rc.2 → rc.3 upgrade guide and the client slot providers: the paste/drop interception, composer card, `settings.section` / `plugins.row.config` and locale interfaces used by this plugin are unchanged.
+
 ## [0.6.4] - 2026-12-15
 
 ### Fixed

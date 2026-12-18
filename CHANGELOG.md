@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-18
+
+### 修复
+
+- 兼容 DSH 0.3.0-rc.3：在 `dsh.compatibility.dshReleases` 中补充 `0.3.0-rc.3: compatible`；`engines.dsh` 范围保持不变。逐条核对 rc.2 → rc.3 升级指南与客户端槽位提供方，本插件用的粘贴/拖拽拦截、合成器卡片、`settings.section` / `plugins.row.config` 与本地化接口均未变化。
+
 ## [0.6.4] - 2026-12-15
 
 ### 修复
