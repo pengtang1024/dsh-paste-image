@@ -1,7 +1,7 @@
 {
   "name": "dsh-paste-image",
-  "version": "0.6.5",
-  "description": "Paste any image into DeepSeek Harness: converts XPM/BMP/DIB/SVG/TIFF/etc. and MIME-lying images to PNG, JPEG or WebP (WebP by default) in the renderer.",
+  "version": "0.6.6",
+  "description": "Paste or drop images whose declared type is XPM, BMP or DIB, SVG, ICO or simply wrong: the renderer sniffs the real bytes and re-encodes them to PNG, JPEG or WebP (WebP by default) before the attachment whitelist sees them.",
   "category": "productivity",
   "keywords": [
     "dsh",

@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![npm](https://img.shields.io/npm/v/dsh-paste-image.svg)](https://www.npmjs.com/package/dsh-paste-image)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
-[![version](https://img.shields.io/badge/version-0.6.1-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.6.6-blue.svg)](CHANGELOG.md)
 
 [简体中文](docs/DETAIL.zh.md) · [English](docs/DETAIL.en.md) · [Español](docs/DETAIL.es.md) · [Français](docs/DETAIL.fr.md) · [Deutsch](docs/DETAIL.de.md) · [Русский](docs/DETAIL.ru.md) · [Português](docs/DETAIL.pt.md)
 
@@ -12,7 +12,7 @@ Paste or drop almost any image into DeepSeek Harness — even when the clipboard
 
 | Current version | Default output | Runtime dependencies | Node requirement |
 | --------------- | -------------- | -------------------- | ---------------- |
-| 0.6.1           | WebP           | None                 | ≥ 20             |
+| 0.6.6           | WebP           | None                 | ≥ 20             |
 
 > 📌 **In one sentence:** bytes beat labels — sniff the real format, re-encode it in a whitelisted format (WebP by default) inside the renderer, then hand it back to the native attachment channel.
 

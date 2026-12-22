@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-12-22
+
+### Changed
+
+- Synced the project description: the `package.json` description, the seven locale blurbs and the `lib/index.js` comment now share the "paste or drop XPM, BMP/DIB, SVG, ICO or MIME-lying images; the renderer sniffs the real bytes and re-encodes them before the attachment whitelist sees them" wording, and name the PNG / JPEG / WebP outputs (WebP remains the default). Copy only; runtime behaviour is unchanged.
+- Updated the version badge and "Current version" cell in all seven READMEs to 0.6.6, clearing stale 0.6.1 references.
+
 ## [0.6.5] - 2026-12-18
 
 ### Fixed
