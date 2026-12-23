@@ -321,7 +321,7 @@ window.__ModuleLoader__.load({
 
 ## 13. 设置与配置页
 
-运行时设置对象在文件顶部（[`client.js:29-132`](../client.js#L29-L132)）：`SETTINGS_KEY` 是 `dsh-paste-image.settings.v1`，`SETTINGS_DEFAULTS` 保持引入配置页之前的行为（启用、最多 8 个文件、长边 4096、输出 WebP、质量 0.92、四种格式全转换、转换日志开），`SETTINGS_RANGES` 把 `maxFiles` 限制在 1–8、`maxSide` 限制在 512–8192、`quality` 限制在 0.1–1（按两位小数取整），`SETTINGS_ENUMS` 只接受 `outputFormat` 的 `png` / `jpeg` / `webp`。对外的三个入口是 `api.getSettings()`、`api.applySettings(patch)` 和 `api.resetSettings()`：`applySettings()` 先把布尔开关强制布尔化、把枚举值规整或回默认、把数字按各自精度取整并夹进范围，再写入 `localStorage`；`localStorage` 不存在或抛错时只保留内存副本，粘贴照常工作。
+运行时设置对象在文件顶部：`SETTINGS_KEY` 是 `dsh-paste-image.settings.v1`，`SETTINGS_DEFAULTS` 保持引入配置页之前的行为（启用、最多 8 个文件、长边 4096、输出 WebP、质量 0.92、四种格式全转换、转换日志开），`SETTINGS_RANGES` 把 `maxFiles` 限制在 1–8、`maxSide` 限制在 512–8192、`quality` 限制在 0.1–1（按两位小数取整），`SETTINGS_ENUMS` 只接受 `outputFormat` 的 `png` / `jpeg` / `webp`。对外的入口是 `api.getSettings()`、`api.applySettings(patch)`、`api.resetSettings()` 和 `api.subscribeExternalSettings(listener)`：`applySettings()` 先把布尔开关强制布尔化、把枚举值规整或回默认、把数字按各自精度取整并夹进范围，再写入 `localStorage`；`localStorage` 不存在或抛错时只保留内存副本，粘贴照常工作。`install()` 在 `window` 可用时监听 `storage` 事件，其它标签页改写同一 key 后同步内存副本并通知订阅者，本页之后的粘贴立即使用新值。
 
 三个消费点各管一段：
 
@@ -333,7 +333,7 @@ window.__ModuleLoader__.load({
 
 最终类型以浏览器实际编码结果为准：[`encodedMime()`](../client.js#L738-L741) 读取 `blob.type`（经 MIME 别名映射），只接受 PNG/JPEG/WebP，识别不了就回退 `image/png`；文件名扩展名同样按实际 MIME 取。因此浏览器不支持所选编码器时，得到的是一个标签与字节一致的图片；以实际 `blob.type` 为准，无法识别时回退 PNG，而不是伪装成 JPEG/WebP 的 PNG 数据。
 
-配置页注册在模块加载器的 factory 里：`slots.inject('plugins.row.config', ...)` 之后调用 `slots.register({ name: 'plugins.row.config', key: 'dsh-paste-image#paste-image', locale: NS })`，`NS = 'dsh-paste-image:settings'`（[`client.js:1276-1277`](../client.js#L1276-L1277)）。`Page` 在 `view === 'summary'` 时返回一行摘要（含当前输出格式），否则渲染表单：6 个复选框（启用、XPM/BMP-DIB/SVG/ICO-CUR 转换、日志）、1 个输出格式下拉框（PNG / JPEG / WebP）、3 个数字输入（文件数、长边、质量；质量为 0.1–1、步进 0.01，选 PNG 时禁用），以及保存与恢复默认。表单草稿放在 `React.useState` 里，只有点“保存”才调用 `applySettings()`；`ctx.locale.register()` 注册中英两份字典，样式全部使用 `--dsw-alias-*` 变量。Node 测试没有 `window`，factory 不会执行，因此 `require('react')` 只出现在 factory 内部，不影响顶层加载。
+配置页注册在模块加载器的 factory 里：`slots.inject('settings.section', ...)` 注册设置侧栏主入口，`slots.inject('plugins.row.config', ...)` 保留插件页行配置入口，`NS = 'dsh-paste-image:settings'`。`Page` 在 `view === 'summary'` 时返回一行摘要（含启用状态、输出格式与质量），否则渲染表单：头部是标题、实时摘要与主开关；「输出格式与质量」分组里是 1 个下拉框（PNG / JPEG / WebP）、1 个质量滑杆（0.1–1、步进 0.01，选 PNG 时禁用并显示 `—`）和随格式切换的建议文案；「数量与上限」分组里是 2 个数字输入（文件数 1–8、长边 512–8192，旁边标注可调范围）；「高级设置」默认收起，展开后是 4 个格式转换复选框、日志复选框和长说明；底部是保存、恢复默认与状态标签。表单草稿放在 `React.useState` 里，只有点“保存”才调用 `applySettings()`；“恢复默认”只改草稿，保存后才落盘，误触可以反悔。`ctx.locale.register()` 注册七语字典，样式全部使用 `--dsw-alias-*` 变量。Node 测试没有 `window`，factory 不会执行，因此 `require('react')` 只出现在 factory 内部，不影响顶层加载。
 
 > 📊 **实测数据：** 这些设置对实际体积的影响另见[输出格式实测](output-formats.md)：照片用 JPEG/WebP 约小 82%，UI 截图用 PNG 往往更小。
 

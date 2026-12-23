@@ -145,7 +145,7 @@ As configurações do plugin agora ficam em **Configurações → Colar qualquer
 | Converter ICO / CUR          | Sim    | Desligado, ícones não são convertidos e vão intactos ao canal nativo                                                          |
 | Registrar conversões         | Sim    | Desligado, as linhas `console.debug` `[dsh-paste-image] ...` não são impressas                                                |
 
-> 💡 **Como aplicar:** só o **Salvar** grava e aplica os valores; as alterações no formulário são um rascunho na página e são descartadas ao sair dela. **Restaurar padrões** regrava todos os valores da tabela e também os aplica imediatamente. Campos numéricos são arredondados e limitados à faixa (limpar um campo não sobrescreve o valor salvo com 0).
+> 💡 **Como aplicar:** só o **Salvar** grava e aplica os valores; as alterações no formulário são um rascunho na página e são descartadas ao sair dela. **Restaurar padrões** apenas volta o rascunho aos valores da tabela; clique em Salvar para aplicá-los. Campos numéricos são arredondados e limitados à faixa (limpar um campo não sobrescreve o valor salvo com 0).
 
 WebP é a saída padrão: preserva a transparência e mantém o tamanho pequeno. PNG é sem perdas; JPEG gera arquivos menores, mas compõe pixels transparentes sobre branco antes de codificar. Quando o navegador não consegue codificar o formato escolhido, o plugin usa o tipo que realmente produziu e, se ele não for reconhecido, volta para PNG — a tabela de formatos acima continua descrevendo a saída WebP padrão, a menos que você troque de formato.
 

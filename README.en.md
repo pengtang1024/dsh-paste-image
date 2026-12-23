@@ -145,7 +145,9 @@ The plugin's settings now live under **Settings → Paste any image**, which ope
 | Convert ICO / CUR    | On      | When off, icons are not converted and go to the native channel untouched                                              |
 | Log conversions      | On      | When off, the `[dsh-paste-image] ...` `console.debug` lines are not printed                                           |
 
-> 💡 **How changes take effect:** only **Save** writes and applies the values; edits stay an in-page draft and are discarded when you leave the page. **Restore defaults** writes every default in the table back and applies them immediately too. Number inputs are rounded and clamped to their range (clearing a field does not overwrite the stored value with 0).
+> 💡 **How changes take effect:** only **Save** writes and applies the values; edits stay an in-page draft and are discarded when you leave the page. **Restore defaults** only resets the draft to the table's defaults; press Save to apply. Number inputs are rounded and clamped to their range (clearing a field does not overwrite the stored value with 0).
+
+Controls are grouped as “Output format & quality / Count & limits / Advanced”: quality is a 0.1–1 slider (disabled for PNG), number inputs show their ranges next to them, and Advanced is collapsed by default with the four conversion switches, console logging and the full explanation.
 
 WebP is the default output: it keeps transparency while staying small. PNG is lossless; JPEG produces smaller files but composites transparent pixels onto white before encoding. When the browser cannot encode the selected format, the plugin falls back to the type it actually produced, and to PNG when that type is unrecognised — the format table above still describes the default WebP output unless you switch formats.
 
@@ -160,7 +162,7 @@ How much you actually save depends on the image content (q=0.92, sizes in KB, 1 
 
 JPEG/WebP shrink photos by about 82%, while UI screenshots and pixel art are often smaller as PNG; never pick JPEG when you need transparency. Environment, method, timings and the q=0.8 comparison are in the [full measurements](docs/en/output-formats.md).
 
-Settings live only in this browser, under the `localStorage` key `dsh-paste-image.settings.v1`: nothing is uploaded, nothing is written to the host, and nothing syncs across browsers or profiles. In private mode or when `localStorage` is unavailable they fall back to memory and return to the defaults after a reload. Saved settings apply immediately — no reload needed, and the next paste uses them.
+Settings live only in this browser, under the `localStorage` key `dsh-paste-image.settings.v1`: nothing is uploaded, nothing is written to the host, and nothing syncs across browsers or profiles. In private mode or when `localStorage` is unavailable they fall back to memory and return to the defaults after a reload. Saved settings apply immediately — no reload needed, and the next paste uses them. When another tab of the same browser saves settings, this page syncs through the `storage` event and later pastes use the new values.
 
 ## Limitations
 

@@ -145,7 +145,7 @@ Die Einstellungen des Plugins liegen jetzt unter **Einstellungen → Beliebiges 
 | ICO / CUR konvertieren  | An       | Wenn aus, werden Icons nicht konvertiert und unverändert an den nativen Kanal übergeben                                               |
 | Konvertierungs-Logs     | An       | Wenn aus, werden keine `console.debug`-Meldungen wie `[dsh-paste-image] ...` ausgegeben                                               |
 
-> 💡 **Wann wirksam:** Erst **Speichern** schreibt die Einstellungen und wendet sie sofort an; Änderungen im Formular sind nur Entwürfe und werden beim Verlassen der Seite verworfen. **Standard wiederherstellen** setzt alle Werte der obigen Tabelle zurück und wirkt ebenfalls sofort. Zahlenfelder werden gerundet und auf den erlaubten Bereich begrenzt (ein leeres Feld setzt den gespeicherten Wert nicht auf 0).
+> 💡 **Wann wirksam:** Erst **Speichern** schreibt die Einstellungen und wendet sie sofort an; Änderungen im Formular sind nur Entwürfe und werden beim Verlassen der Seite verworfen. **Standard wiederherstellen** setzt nur den Entwurf auf die Werte der Tabelle zurück; erst **Speichern** wendet sie an. Zahlenfelder werden gerundet und auf den erlaubten Bereich begrenzt (ein leeres Feld setzt den gespeicherten Wert nicht auf 0).
 
 Standard ist WebP: WebP bewahrt Transparenz und ist zugleich kompakt; PNG ist verlustfrei; JPEG ist kleiner, komponiert vor dem Codieren aber transparente Pixel auf Weiß. Unterstützt der Browser den gewählten Encoder nicht, wird auf den tatsächlichen Codiertyp zurückgegriffen; ist dieser nicht erkennbar, auf PNG – ohne Formatwechsel bleibt die Konvertierung also bei der Standardausgabe WebP.
 
