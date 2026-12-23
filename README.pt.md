@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![npm](https://img.shields.io/npm/v/dsh-paste-image.svg)](https://www.npmjs.com/package/dsh-paste-image)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
-[![version](https://img.shields.io/badge/version-0.6.6-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.7.0-blue.svg)](CHANGELOG.md)
 
 [简体中文](docs/DETAIL.zh.md) · [English](docs/DETAIL.en.md) · [Español](docs/DETAIL.es.md) · [Français](docs/DETAIL.fr.md) · [Deutsch](docs/DETAIL.de.md) · [Русский](docs/DETAIL.ru.md) · [Português](docs/DETAIL.pt.md)
 
@@ -12,7 +12,7 @@ Cole ou arraste quase qualquer imagem para o DeepSeek Harness — mesmo quando a
 
 | Versão atual | Saída padrão | Dependências em runtime | Requisito do Node |
 | ------------ | ------------ | ----------------------- | ----------------- |
-| 0.6.6        | WebP         | nenhuma                 | >= 20             |
+| 0.7.0        | WebP         | nenhuma                 | >= 20             |
 
 > 📌 **Em uma frase:** os bytes valem mais que o rótulo — detecte o formato real, recodifique no renderer para um formato da lista de permissões (WebP por padrão) e devolva ao canal normal de anexos.
 

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-23
+
+### Changed
+
+- Redesigned the settings page: the header now carries a live summary and the master switch; each output format shows a tip that follows the choice; quality is a 0.1–1 slider (disabled with a placeholder for PNG); number inputs label their ranges; the conversion switches, console logging and long explanation moved into a collapsed “Advanced” group.
+- Filled in the settings interactions: Save is enabled only for unsaved changes, with status chips for unsaved / saved / save failed / defaults restored; “Restore defaults” now edits only the draft and is persisted on Save, so a misclick can be undone.
+- When another tab of the same browser saves settings, the page syncs through the `storage` event and notifies subscribers, with no reload.
+
 ## [0.6.6] - 2026-12-22
 
 ### Changed

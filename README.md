@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![npm](https://img.shields.io/npm/v/dsh-paste-image.svg)](https://www.npmjs.com/package/dsh-paste-image)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
-[![version](https://img.shields.io/badge/version-0.6.6-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.7.0-blue.svg)](CHANGELOG.md)
 
 [简体中文](docs/DETAIL.zh.md) · [English](docs/DETAIL.en.md) · [Español](docs/DETAIL.es.md) · [Français](docs/DETAIL.fr.md) · [Deutsch](docs/DETAIL.de.md) · [Русский](docs/DETAIL.ru.md) · [Português](docs/DETAIL.pt.md)
 
@@ -12,7 +12,7 @@
 
 | 当前版本 | 默认输出 | 运行时依赖 | Node 要求 |
 | -------- | -------- | ---------- | --------- |
-| 0.6.6    | WebP     | 零         | ≥ 20      |
+| 0.7.0    | WebP     | 零         | ≥ 20      |
 
 > 📌 **一句话：** 字节优先于标签 —— 嗅探真实格式、在渲染进程内转码为白名单内的格式（默认 WebP），再交回原生附件通道。
 
