@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>dsh-paste-image browser smoke</title>
+  </head>
+  <body>
+    <script>
+      window.module = { exports: {} }
+    </script>
+    <script src="../../client.js"></script>
+    <script>
+      ;(async () => {
+        const api = window.module.exports
+        const passed = []
+        const failed = []
+        const tests = []
+        const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+        function assert(condition, message) {
+          if (!condition) throw new Error(message)
+        }
+
+        async function waitFor(predicate, label, timeout = 5000) {
+          const started = Date.now()
+          while (!predicate()) {
+            if (Date.now() - started > timeout) throw new Error(`等待超时：${label}`)
+            await sleep(10)
+          }
+        }
+
+        function ascii(bytes, start, length) {
+          let out = ''
+          for (let i = start; i < start + length && i < bytes.length; i++) out += String.fromCharCode(bytes[i])
+          return out
+        }
+
+        function isPng(bytes) {
+          return (
+            bytes.length >= 8 &&
+            bytes[0] === 0x89 &&
+            bytes[1] === 0x50 &&
+            bytes[2] === 0x4e &&
+            bytes[3] === 0x47 &&
+            bytes[4] === 0x0d &&
+            bytes[5] === 0x0a &&
+            bytes[6] === 0x1a &&
+            bytes[7] === 0x0a
+          )
+        }
+
+        function isJpeg(bytes) {
+          return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+        }
+
+        function isWebp(bytes) {
+          return bytes.length >= 12 && ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'WEBP'
+        }
+
+        // 24 位 BMP：真实文件头 + 真实像素，用来验证嗅探、转换和缩放。
+        function makeBmp(width, height) {
+          const stride = Math.floor((24 * width + 31) / 32) * 4
+          const size = 54 + stride * height
+          const bytes = new Uint8Array(size)
+          const view = new DataView(bytes.buffer)
+          bytes[0] = 0x42
+          bytes[1] = 0x4d
+          view.setUint32(2, size, true)
+          view.setUint32(10, 54, true)
+          view.setUint32(14, 40, true)
+          view.setInt32(18, width, true)
+          view.setInt32(22, height, true)
+          view.setUint16(26, 1, true)
+          view.setUint16(28, 24, true)
+          view.setUint32(34, stride * height, true)
+          for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+              const offset = 54 + (height - 1 - y) * stride + x * 3
+              bytes[offset] = (x * 37 + y * 11) & 0xff
+              bytes[offset + 1] = (x * 17 + y * 53) & 0xff
+              bytes[offset + 2] = (x * 7 + y * 29) & 0xff
+            }
+          }
+          return bytes
+        }
+
+        function bmpFile(width, height, name, type = 'image/png') {
+          return new File([makeBmp(width, height)], name, { type })
+        }
+
+        async function bytesOf(blob) {
+          return new Uint8Array(await blob.arrayBuffer())
+        }
+
+        async function imageSize(blob) {
+          const bitmap = await createImageBitmap(blob)
+          try {
+            return { width: bitmap.width, height: bitmap.height }
+          } finally {
+            bitmap.close()
+          }
+        }
+
+        function sameBytes(left, right) {
+          if (left.length !== right.length) return false
+          for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return false
+          return true
+        }
+
+        // TIFF 夹具：小端、单条带，只写本次用例用到的标签。
+        const TIFF_TYPE_SIZE = { 1: 1, 3: 2, 4: 4 }
+
+        // 与 decodeTiff 对应的 PackBits 编码器：run >= 3 用重复块，其余写字面量块。
+        function packBitsEncode(input) {
+          const out = []
+          let i = 0
+          while (i < input.length) {
+            let run = 1
+            while (i + run < input.length && run < 128 && input[i + run] === input[i]) run++
+            if (run >= 3) {
+              out.push(257 - run, input[i])
+              i += run
+              continue
+            }
+            const start = i
+            let literal = 0
+            while (i < input.length && literal < 128) {
+              let ahead = 1
+              while (i + ahead < input.length && ahead < 3 && input[i + ahead] === input[i]) ahead++
+              if (ahead >= 3) break
+              i++
+              literal++
+            }
+            out.push(literal - 1)
+            for (let k = 0; k < literal; k++) out.push(input[start + k])
+          }
+          return Uint8Array.from(out)
+        }
+
+        function writeTiffField(view, at, type, values, little) {
+          for (let i = 0; i < values.length; i++) {
+            if (type === 1) view.setUint8(at + i, values[i])
+            else if (type === 3) view.setUint16(at + i * 2, values[i], little)
+            else if (type === 4) view.setUint32(at + i * 4, values[i], little)
+            else throw new Error(`TIFF builder 不支持 type ${type}`)
+          }
+        }
+
+        function makeTiff({
+          width,
+          height,
+          photometric = 2,
+          samplesPerPixel = 3,
+          bitsPerSample = [8, 8, 8],
+          compression = 1,
+          pixels,
+        }) {
+          const rowBytes = width * samplesPerPixel * (bitsPerSample[0] / 8)
+          assert(pixels.length === rowBytes * height, 'TIFF 像素长度与尺寸不匹配')
+          const encoded = compression === 32773 ? packBitsEncode(pixels) : pixels.slice()
+          const entries = [
+            { tag: 256, type: 4, values: [width] },
+            { tag: 257, type: 4, values: [height] },
+            { tag: 258, type: 3, values: bitsPerSample },
+            { tag: 259, type: 3, values: [compression] },
+            { tag: 262, type: 3, values: [photometric] },
+            { tag: 273, type: 4, values: [0] },
+            { tag: 274, type: 3, values: [1] },
+            { tag: 277, type: 3, values: [samplesPerPixel] },
+            { tag: 278, type: 4, values: [height] },
+            { tag: 279, type: 4, values: [encoded.length] },
+            { tag: 284, type: 3, values: [1] },
+          ]
+          entries.sort((a, b) => a.tag - b.tag)
+          const ifdSize = 2 + entries.length * 12 + 4
+          let extraSize = 0
+          for (const entry of entries) {
+            entry.size = entry.values.length * TIFF_TYPE_SIZE[entry.type]
+            if (entry.size > 4) {
+              entry.extraOffset = 8 + ifdSize + extraSize
+              extraSize += entry.size + (entry.size & 1)
+            }
+          }
+          const stripOffset = 8 + ifdSize + extraSize
+          for (const entry of entries) {
+            if (entry.tag === 273) entry.values = [stripOffset]
+          }
+          const bytes = new Uint8Array(stripOffset + encoded.length)
+          const view = new DataView(bytes.buffer)
+          bytes[0] = 0x49
+          bytes[1] = 0x49
+          view.setUint16(2, 42, true)
+          view.setUint32(4, 8, true)
+          view.setUint16(8, entries.length, true)
+          entries.forEach((entry, index) => {
+            const at = 10 + index * 12
+            view.setUint16(at, entry.tag, true)
+            view.setUint16(at + 2, entry.type, true)
+            view.setUint32(at + 4, entry.values.length, true)
+            if (entry.size <= 4) {
+              writeTiffField(view, at + 8, entry.type, entry.values, true)
+            } else {
+              view.setUint32(at + 8, entry.extraOffset, true)
+              writeTiffField(view, entry.extraOffset, entry.type, entry.values, true)
+            }
+          })
+          view.setUint32(10 + entries.length * 12, 0, true)
+          bytes.set(encoded, stripOffset)
+          return bytes
+        }
+
+        async function expectRejects(promise, pattern, label) {
+          let error = null
+          try {
+            await promise
+          } catch (caught) {
+            error = caught
+          }
+          assert(error, `${label} 应拒绝转换，但 normalize 成功了`)
+          assert(pattern.test(error.message), `${label} 错误信息不符合契约: ${error.message}`)
+          return error
+        }
+
+        // 用浏览器自己的 canvas 编码出原生 PNG/JPEG/WebP，保证是真实文件。
+        async function encodeViaCanvas(type, width = 8, height = 6) {
+          const canvas = document.createElement('canvas')
+          canvas.width = width
+          canvas.height = height
+          const ctx = canvas.getContext('2d')
+          ctx.fillStyle = '#3a7'
+          ctx.fillRect(0, 0, width, height)
+          ctx.fillStyle = '#f80'
+          ctx.fillRect(0, 0, Math.ceil(width / 2), Math.ceil(height / 2))
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.9))
+          assert(blob && blob.type === type, `canvas.toBlob 未能编码 ${type}`)
+          return blob
+        }
+
+        function transferOf(file) {
+          const dataTransfer = new DataTransfer()
+          dataTransfer.items.add(file)
+          return dataTransfer
+        }
+
+        function makeClipboardPaste(dataTransfer) {
+          try {
+            const event = new ClipboardEvent('paste', {
+              bubbles: true,
+              cancelable: true,
+              clipboardData: dataTransfer,
+            })
+            if (event.clipboardData && event.clipboardData.files.length === dataTransfer.files.length) {
+              return { event, kind: 'ClipboardEvent' }
+            }
+          } catch (error) {
+            // 某些环境不允许构造带 clipboardData 的 ClipboardEvent，走普通 Event 回退。
+          }
+          const event = new Event('paste', { bubbles: true, cancelable: true })
+          Object.defineProperty(event, 'clipboardData', { value: dataTransfer })
+          return { event, kind: 'Event+clipboardData' }
+        }
+
+        function dropRecorder(element) {
+          const events = []
+          element.addEventListener('drop', (event) => {
+            events.push(event)
+          })
+          return {
+            events,
+            async wait(count, timeout = 5000) {
+              const started = Date.now()
+              while (events.length < count) {
+                if (Date.now() - started > timeout) {
+                  throw new Error(`等待第 ${count} 个 drop 事件超时（实际收到 ${events.length} 个）`)
+                }
+                await sleep(10)
+              }
+              return events[count - 1]
+            },
+            reset() {
+              events.length = 0
+            },
+          }
+        }
+
+        function composerCard(label) {
+          const card = document.createElement('div')
+          card.setAttribute('data-composer-card', '')
+          const input = document.createElement('div')
+          input.setAttribute('contenteditable', 'true')
+          input.setAttribute('tabindex', '0')
+          input.textContent = label
+          card.appendChild(input)
+          document.body.appendChild(card)
+          return { card, input }
+        }
+
+        function test(name, fn) {
+          tests.push({ name, fn })
+        }
+
+        // 1. 只读文件头嗅探。
+        test('1. sniff 识别 PNG/JPEG/GIF/WebP/BMP/TIFF/SVG/ICO', () => {
+          const encoder = new TextEncoder()
+          const samples = [
+            ['image/png', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+            ['image/jpeg', new Uint8Array([0xff, 0xd8, 0xff, 0xe0])],
+            ['image/gif', encoder.encode('GIF89a')],
+            ['image/webp', encoder.encode('RIFF\x1a\x00\x00\x00WEBP')],
+            ['image/bmp', encoder.encode('BM')],
+            ['image/tiff', new Uint8Array([0x49, 0x49, 0x2a, 0x00])],
+            ['image/svg', encoder.encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>')],
+            ['image/x-icon', new Uint8Array([0x00, 0x00, 0x01, 0x00])],
+          ]
+          for (const [expected, bytes] of samples) {
+            const actual = api.sniff(bytes)
+            assert(actual === expected, `${expected}: 实际嗅探为 ${actual}`)
+          }
+        })
+
+        // 2. 原生类型声明一致时不做任何改动。
+        test('2. 原生 PNG/JPEG/WebP 声明一致 → normalize() 返回 null', async () => {
+          for (const [type, ext] of [
+            ['image/png', 'png'],
+            ['image/jpeg', 'jpg'],
+            ['image/webp', 'webp'],
+          ]) {
+            const blob = await encodeViaCanvas(type)
+            const file = new File([blob], `native.${ext}`, { type })
+            const out = await api.normalize(file)
+            assert(out === null, `${type} 应原样放行，实际转换成了 ${out && out.to}`)
+          }
+        })
+
+        // 3. BMP 冒充 PNG，默认 WebP；可切 PNG/JPEG，结束后恢复默认。
+        test('3. BMP 冒充 PNG：默认 WebP、PNG/JPEG 输出可切换', async () => {
+          api.resetSettings()
+          try {
+            const bytes = makeBmp(4, 3)
+            const out = await api.normalize(new File([bytes], 'fake.png', { type: 'image/png' }))
+            assert(out, '应返回转换结果')
+            assert(out.file.type === 'image/webp', `默认输出应为 image/webp，实际 ${out.file.type}`)
+            assert(/\.webp$/.test(out.file.name), `默认扩展名应为 .webp，实际 ${out.file.name}`)
+            assert(isWebp(await bytesOf(out.file)), '输出字节缺少 RIFF....WEBP 头')
+            assert(out.width === 4 && out.height === 3, `尺寸应为 4x3，实际 ${out.width}x${out.height}`)
+            const decoded = await imageSize(out.file)
+            assert(
+              decoded.width === 4 && decoded.height === 3,
+              `WebP 解码尺寸应为 4x3，实际 ${decoded.width}x${decoded.height}`,
+            )
+
+            api.applySettings({ outputFormat: 'png' })
+            const pngOut = await api.normalize(new File([bytes], 'fake.png', { type: 'image/png' }))
+            assert(pngOut && pngOut.file.type === 'image/png', `PNG 输出类型错误: ${pngOut && pngOut.file.type}`)
+            assert(isPng(await bytesOf(pngOut.file)), 'PNG 输出缺少 89504E47 签名')
+            assert(/\.png$/.test(pngOut.file.name), `PNG 扩展名错误: ${pngOut.file.name}`)
+
+            api.applySettings({ outputFormat: 'jpeg' })
+            const jpegOut = await api.normalize(new File([bytes], 'fake.png', { type: 'image/png' }))
+            assert(jpegOut && jpegOut.file.type === 'image/jpeg', `JPEG 输出类型错误: ${jpegOut && jpegOut.file.type}`)
+            assert(isJpeg(await bytesOf(jpegOut.file)), 'JPEG 输出缺少 FFD8FF 签名')
+            assert(/\.jpg$/.test(jpegOut.file.name), `JPEG 扩展名错误: ${jpegOut.file.name}`)
+          } finally {
+            api.resetSettings()
+          }
+        })
+
+        // 4. SVG 按声明宽高解码后转 WebP。
+        test('4. SVG 40x20（image/svg+xml）→ WebP 40x20', async () => {
+          const svg =
+            '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20">' +
+            '<rect width="40" height="20" fill="#f00"/></svg>'
+          const out = await api.normalize(new File([svg], 'shape.svg', { type: 'image/svg+xml' }))
+          assert(out && out.file.type === 'image/webp', `SVG 应转 image/webp，实际 ${out && out.file.type}`)
+          assert(out.width === 40 && out.height === 20, `SVG 尺寸应为 40x20，实际 ${out.width}x${out.height}`)
+          const decoded = await imageSize(out.file)
+          assert(
+            decoded.width === 40 && decoded.height === 20,
+            `SVG 输出解码尺寸应为 40x20，实际 ${decoded.width}x${decoded.height}`,
+          )
+        })
+
+        // 5. XPM 3x2 转 WebP。
+        test('5. XPM 3x2（image/x-xpixmap）→ WebP 3x2', async () => {
+          const xpm =
+            '/* XPM */\n' +
+            'static char *smoke[] = {\n' +
+            '"3 2 2 1",\n' +
+            '"R c #ff0000",\n' +
+            '"B c #0000ff",\n' +
+            '"RBR",\n' +
+            '"BRB"\n' +
+            '};\n'
+          const out = await api.normalize(new File([xpm], 'smoke.xpm', { type: 'image/x-xpixmap' }))
+          assert(out && out.file.type === 'image/webp', `XPM 应转 image/webp，实际 ${out && out.file.type}`)
+          assert(out.width === 3 && out.height === 2, `XPM 尺寸应为 3x2，实际 ${out.width}x${out.height}`)
+          const decoded = await imageSize(out.file)
+          assert(
+            decoded.width === 3 && decoded.height === 2,
+            `XPM 输出解码尺寸应为 3x2，实际 ${decoded.width}x${decoded.height}`,
+          )
+        })
+
+        // 6. 长边上限缩放。
+        test('6. maxSide=512：1024x4 BMP → 512x2', async () => {
+          api.resetSettings()
+          try {
+            api.applySettings({ maxSide: 512 })
+            const out = await api.normalize(bmpFile(1024, 4, 'wide.png', 'image/png'))
+            assert(out, '应返回转换结果')
+            assert(out.file.type === 'image/webp', `默认输出应为 image/webp，实际 ${out.file.type}`)
+            assert(out.width === 512 && out.height === 2, `缩放后应为 512x2，实际 ${out.width}x${out.height}`)
+            const decoded = await imageSize(out.file)
+            assert(
+              decoded.width === 512 && decoded.height === 2,
+              `缩放输出解码尺寸应为 512x2，实际 ${decoded.width}x${decoded.height}`,
+            )
+          } finally {
+            api.resetSettings()
+          }
+        })
+
+        // 7. 事件桥：真实 DragEvent/ClipboardEvent 触发重投。
+        test('7. 事件桥：drop 与 paste 被 claim 并重投到卡片', async () => {
+          api.resetSettings()
+          const { card, input } = composerCard('composer')
+          const recorder = dropRecorder(card)
+          const release = api.install()
+          try {
+            const dropEvent = new DragEvent('drop', {
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+              dataTransfer: transferOf(bmpFile(3, 2, 'clip.png')),
+            })
+            input.dispatchEvent(dropEvent)
+            assert(dropEvent.__dshPasteImageHandled === true, 'drop 应被插件 claim')
+            assert(dropEvent.defaultPrevented === true, 'drop 应被 preventDefault')
+            const rerouted = await recorder.wait(1)
+            assert(rerouted.__dshPasteImageRerouted === true, '重投事件缺少 __dshPasteImageRerouted')
+            const dropped = rerouted.dataTransfer.files[0]
+            assert(dropped, '重投事件缺少文件')
+            assert(dropped.type === 'image/webp', `重投 drop 类型应为 image/webp，实际 ${dropped.type}`)
+            assert(/\.webp$/.test(dropped.name), `重投 drop 扩展名应为 .webp，实际 ${dropped.name}`)
+            assert(isWebp(await bytesOf(dropped)), '重投 drop 字节不是 WebP')
+
+            recorder.reset()
+            const pasted = makeClipboardPaste(transferOf(bmpFile(2, 3, 'shot.png')))
+            input.dispatchEvent(pasted.event)
+            assert(pasted.event.__dshPasteImageHandled === true, 'paste 应被插件 claim')
+            assert(pasted.event.defaultPrevented === true, 'paste 应被 preventDefault')
+            const reroutedPaste = await recorder.wait(1)
+            assert(reroutedPaste.__dshPasteImageRerouted === true, 'paste 重投事件缺少 __dshPasteImageRerouted')
+            const pastedFile = reroutedPaste.dataTransfer.files[0]
+            assert(pastedFile, 'paste 重投事件缺少文件')
+            assert(pastedFile.type === 'image/webp', `重投 paste 类型应为 image/webp，实际 ${pastedFile.type}`)
+            assert(/\.webp$/.test(pastedFile.name), `重投 paste 扩展名应为 .webp，实际 ${pastedFile.name}`)
+            console.log(`paste 事件构造方式：${pasted.kind}`)
+          } finally {
+            release()
+            card.remove()
+          }
+        })
+
+        // 8. 多 composer：drop 按事件目标、paste 按焦点所在卡片。
+        test('8. 多 composer：drop 落事件目标卡片、paste 落焦点卡片', async () => {
+          api.resetSettings()
+          const first = composerCard('composer 1')
+          const second = composerCard('composer 2')
+          const cards = [first.card, second.card]
+          const inputs = [first.input, second.input]
+          const recorders = cards.map((card) => dropRecorder(card))
+          const release = api.install()
+          try {
+            if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
+            const dropEvent = new DragEvent('drop', {
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+              dataTransfer: transferOf(bmpFile(2, 2, 'second.png')),
+            })
+            inputs[1].dispatchEvent(dropEvent)
+            assert(dropEvent.__dshPasteImageHandled === true, 'drop 应被插件 claim')
+            const reroutedDrop = await recorders[1].wait(1)
+            assert(reroutedDrop.__dshPasteImageRerouted === true, '第二张卡片应收到重投 drop')
+            await sleep(50)
+            assert(recorders[0].events.length === 0, `第一张卡片不应收到 drop（收到 ${recorders[0].events.length} 个）`)
+
+            recorders.forEach((recorder) => recorder.reset())
+            inputs[1].focus()
+            const focused = document.activeElement
+            assert(
+              focused === inputs[1] || second.card.contains(focused),
+              `第二张卡片内元素应获得焦点，实际 ${focused && (focused.tagName || focused.nodeName)}`,
+            )
+            const pasted = makeClipboardPaste(transferOf(bmpFile(2, 2, 'focused.png')))
+            // 目标不在任何卡片里，只能靠当前焦点选卡片。
+            document.body.dispatchEvent(pasted.event)
+            assert(pasted.event.__dshPasteImageHandled === true, 'paste 应被插件 claim')
+            const reroutedPaste = await recorders[1].wait(1)
+            assert(reroutedPaste.__dshPasteImageRerouted === true, '焦点所在的第二张卡片应收到重投 paste')
+            await sleep(50)
+            assert(
+              recorders[0].events.length === 0,
+              `第一张卡片不应收到 paste（收到 ${recorders[0].events.length} 个）`,
+            )
+          } finally {
+            release()
+            if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
+            cards.forEach((card) => card.remove())
+          }
+        })
+
+        // 9. 混合剪贴板：图片重投 drop，文字以合成 paste 重放。
+        test('9. 混合剪贴板：BMP 转 WebP 重投 + text/plain 合成 paste 重放', async () => {
+          api.resetSettings()
+          const { card, input } = composerCard('composer')
+          const recorder = dropRecorder(card)
+          const pasteEvents = []
+          input.addEventListener('paste', (event) => {
+            pasteEvents.push(event)
+          })
+          const release = api.install()
+          const text = '混合粘贴 hello\n第二行'
+          try {
+            const dataTransfer = new DataTransfer()
+            dataTransfer.setData('text/plain', text)
+            dataTransfer.items.add(bmpFile(3, 2, 'mixed.png'))
+            const original = makeClipboardPaste(dataTransfer).event
+            assert(original.clipboardData.getData('text/plain') === text, '原始 paste 应携带 text/plain')
+            input.dispatchEvent(original)
+            assert(original.__dshPasteImageHandled === true, '原始 paste 应被插件 claim')
+            assert(original.defaultPrevented === true, '原始 paste 应被 preventDefault')
+
+            await waitFor(() => recorder.events.length >= 1 && pasteEvents.length >= 1, '重投 drop 与合成 paste')
+            await sleep(50)
+
+            assert(recorder.events.length === 1, `卡片应恰好收到 1 次重投 drop，实际 ${recorder.events.length}`)
+            const rerouted = recorder.events[0]
+            assert(rerouted.__dshPasteImageRerouted === true, '重投 drop 缺少 __dshPasteImageRerouted')
+            const files = rerouted.dataTransfer.files
+            assert(files.length === 1, `重投 drop 应只带 1 个文件，实际 ${files.length}`)
+            assert(files[0].type === 'image/webp', `重投文件类型应为 image/webp，实际 ${files[0].type}`)
+            assert(/\.webp$/.test(files[0].name), `重投文件扩展名应为 .webp，实际 ${files[0].name}`)
+
+            assert(pasteEvents.length === 1, `目标应恰好收到 1 次 paste（合成事件），实际 ${pasteEvents.length}`)
+            const replay = pasteEvents[0]
+            assert(replay !== original, '目标收到的应是合成 paste，而不是原始事件')
+            assert(replay.type === 'paste', `合成事件类型应为 paste，实际 ${replay.type}`)
+            assert(replay.__dshPasteImageRerouted === true, '合成 paste 缺少 __dshPasteImageRerouted')
+            assert(replay.clipboardData, '合成 paste 缺少 clipboardData')
+            assert(replay.clipboardData.getData('text/plain') === text, '合成 paste 的 text/plain 应与原文一致')
+            assert(replay.clipboardData.files.length === 0, '合成 paste 不应再携带文件')
+            assert(replay.__dshPasteImageHandled === undefined, '插件不应二次处理合成 paste')
+          } finally {
+            release()
+            card.remove()
+          }
+        })
+
+        // 10. 8 位 RGB 未压缩 TIFF。
+        test('10. TIFF 8 位 RGB 未压缩（image/tiff）→ 默认 WebP 3x2', async () => {
+          api.resetSettings()
+          const pixels = Uint8Array.from([255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0, 0, 255, 255, 255, 0, 255])
+          const bytes = makeTiff({ width: 3, height: 2, pixels })
+          const out = await api.normalize(new File([bytes], 'photo.tiff', { type: 'image/tiff' }))
+          assert(out, '应返回转换结果')
+          assert(out.from === 'image/tiff', `from 应为 image/tiff，实际 ${out.from}`)
+          assert(out.to === 'image/webp', `to 应为 image/webp，实际 ${out.to}`)
+          assert(out.file.type === 'image/webp', `输出类型应为 image/webp，实际 ${out.file.type}`)
+          assert(out.file.name === 'photo.webp', `输出文件名应为 photo.webp，实际 ${out.file.name}`)
+          assert(isWebp(await bytesOf(out.file)), '输出字节缺少 RIFF....WEBP 头')
+          assert(out.width === 3 && out.height === 2, `TIFF 尺寸应为 3x2，实际 ${out.width}x${out.height}`)
+          const decoded = await imageSize(out.file)
+          assert(
+            decoded.width === 3 && decoded.height === 2,
+            `WebP 解码尺寸应为 3x2，实际 ${decoded.width}x${decoded.height}`,
+          )
+        })
+
+        // 11. PackBits 压缩 TIFF（第一行重复块，第二行字面量块）。
+        test('11. TIFF 8 位 RGB + PackBits 压缩 → 默认 WebP 4x2', async () => {
+          api.resetSettings()
+          const width = 4
+          const height = 2
+          const pixels = new Uint8Array(width * height * 3)
+          for (let x = 0; x < width; x++) {
+            const at = (width + x) * 3
+            pixels[at] = x * 60
+            pixels[at + 1] = 255 - x * 60
+            pixels[at + 2] = 64
+          }
+          const bytes = makeTiff({ width, height, compression: 32773, pixels })
+          const out = await api.normalize(new File([bytes], 'packbits.tiff', { type: 'image/tiff' }))
+          assert(out, '应返回转换结果')
+          assert(out.file.type === 'image/webp', `输出类型应为 image/webp，实际 ${out.file.type}`)
+          assert(out.file.name === 'packbits.webp', `输出文件名应为 packbits.webp，实际 ${out.file.name}`)
+          assert(isWebp(await bytesOf(out.file)), '输出字节缺少 RIFF....WEBP 头')
+          assert(out.width === 4 && out.height === 2, `尺寸应为 4x2，实际 ${out.width}x${out.height}`)
+          const decoded = await imageSize(out.file)
+          assert(
+            decoded.width === 4 && decoded.height === 2,
+            `WebP 解码尺寸应为 4x2，实际 ${decoded.width}x${decoded.height}`,
+          )
+        })
+
+        // 12. 不支持变体：normalize 抛 tiff: 错误，handle 捕获后保留原文件重投。
+        test('12. TIFF 不支持变体（16 位 / CMYK）：normalize 拒绝、handle 保留原文件', async () => {
+          api.resetSettings()
+          const variants = [
+            {
+              name: 'rgb16.tiff',
+              bytes: makeTiff({
+                width: 2,
+                height: 1,
+                bitsPerSample: [16, 16, 16],
+                pixels: new Uint8Array(2 * 1 * 3 * 2),
+              }),
+            },
+            {
+              name: 'cmyk.tiff',
+              bytes: makeTiff({
+                width: 2,
+                height: 1,
+                photometric: 5,
+                samplesPerPixel: 4,
+                bitsPerSample: [8, 8, 8, 8],
+                pixels: new Uint8Array(2 * 1 * 4),
+              }),
+            },
+          ]
+          const { card, input } = composerCard('composer')
+          const recorder = dropRecorder(card)
+          const release = api.install()
+          try {
+            for (const variant of variants) {
+              const file = new File([variant.bytes], variant.name, { type: 'image/tiff' })
+              await expectRejects(api.normalize(file), /^tiff: /, variant.name)
+              assert(file.type === 'image/tiff' && file.name === variant.name, `${variant.name} 原 File 元数据被改动`)
+              assert(sameBytes(await bytesOf(file), variant.bytes), `${variant.name} 原 File 字节被改动`)
+
+              recorder.reset()
+              const dropEvent = new DragEvent('drop', {
+                bubbles: true,
+                cancelable: true,
+                composed: true,
+                dataTransfer: transferOf(file),
+              })
+              input.dispatchEvent(dropEvent)
+              assert(dropEvent.__dshPasteImageHandled === true, '不支持的 TIFF drop 仍应被插件 claim')
+              assert(dropEvent.defaultPrevented === true, '不支持的 TIFF drop 应被 preventDefault')
+              const rerouted = await recorder.wait(1)
+              assert(rerouted.__dshPasteImageRerouted === true, '重投事件缺少 __dshPasteImageRerouted')
+              const kept = rerouted.dataTransfer.files[0]
+              assert(kept, '重投事件缺少文件')
+              assert(
+                kept.type === 'image/tiff' && kept.name === variant.name,
+                `handle 应保留原文件，实际 ${kept.type}/${kept.name}`,
+              )
+              assert(sameBytes(await bytesOf(kept), variant.bytes), '重投文件字节应与原 TIFF 一致')
+            }
+          } finally {
+            release()
+            card.remove()
+          }
+        })
+
+        // 13. 收尾恢复默认，避免用例之间状态串台。
+        test('13. 恢复默认设置', () => {
+          api.applySettings({
+            enabled: false,
+            maxFiles: 2,
+            maxSide: 512,
+            outputFormat: 'png',
+            quality: 0.5,
+            convertBmp: false,
+          })
+          assert(api.getSettings().outputFormat === 'png', 'applySettings 应已生效')
+          api.resetSettings()
+          const current = api.getSettings()
+          assert(current.enabled === true, 'enabled 应恢复 true')
+          assert(current.maxFiles === 8, `maxFiles 应恢复 8，实际 ${current.maxFiles}`)
+          assert(current.maxSide === 4096, `maxSide 应恢复 4096，实际 ${current.maxSide}`)
+          assert(current.outputFormat === 'webp', `outputFormat 应恢复 webp，实际 ${current.outputFormat}`)
+          assert(current.quality === 0.92, `quality 应恢复 0.92，实际 ${current.quality}`)
+          assert(current.convertXpm === true && current.convertBmp === true, 'XPM/BMP 开关应恢复 true')
+          assert(current.convertSvg === true && current.convertIco === true, 'SVG/ICO 开关应恢复 true')
+          assert(current.logConversions === true, 'logConversions 应恢复 true')
+        })
+
+        async function runCase(name, fn) {
+          try {
+            await fn()
+            passed.push(name)
+            console.log(`PASS ${name}`)
+          } catch (error) {
+            const message = error && error.message ? error.message : String(error)
+            failed.push(`${name}: ${message}`)
+            console.error(`FAIL ${name}: ${message}`)
+            if (error && error.stack) console.error(error.stack)
+          }
+        }
+
+        window.addEventListener('error', (event) => {
+          const message = event.error && event.error.message ? event.error.message : event.message
+          failed.push(`uncaught error: ${message}`)
+          window.__SMOKE__ = { ok: false, passed, failed }
+        })
+        window.addEventListener('unhandledrejection', (event) => {
+          const reason = event.reason && event.reason.message ? event.reason.message : event.reason
+          failed.push(`unhandled rejection: ${reason}`)
+          window.__SMOKE__ = { ok: false, passed, failed }
+        })
+
+        try {
+          for (const { name, fn } of tests) await runCase(name, fn)
+        } finally {
+          try {
+            api.resetSettings()
+          } catch (error) {
+            failed.push(`resetSettings: ${error && error.message ? error.message : String(error)}`)
+          }
+          window.__SMOKE__ = { ok: failed.length === 0, passed, failed }
+          console.log(`browser smoke: ${passed.length} passed, ${failed.length} failed`)
+        }
+      })()
+    </script>
+  </body>
+</html>
