@@ -4,8 +4,8 @@
 
 | Version         | Supported                          |
 | --------------- | ---------------------------------- |
-| 0.6.x           | Yes — current release line         |
-| 0.5.x and older | No — upgrade to the latest release |
+| 0.8.x           | Yes — current release line         |
+| 0.7.x and older | No — upgrade to the latest release |
 
 The plugin is pre-1.0, so security fixes land in a new patch release of the current minor version rather than being backported to older lines.
 

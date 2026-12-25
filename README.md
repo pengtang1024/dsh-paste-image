@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![npm](https://img.shields.io/npm/v/dsh-paste-image.svg)](https://www.npmjs.com/package/dsh-paste-image)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
-[![version](https://img.shields.io/badge/version-0.7.0-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.0-blue.svg)](CHANGELOG.md)
 
 [简体中文](docs/DETAIL.zh.md) · [English](docs/DETAIL.en.md) · [Español](docs/DETAIL.es.md) · [Français](docs/DETAIL.fr.md) · [Deutsch](docs/DETAIL.de.md) · [Русский](docs/DETAIL.ru.md) · [Português](docs/DETAIL.pt.md)
 
@@ -12,7 +12,7 @@
 
 | 当前版本 | 默认输出 | 运行时依赖 | Node 要求 |
 | -------- | -------- | ---------- | --------- |
-| 0.7.0    | WebP     | 零         | ≥ 20      |
+| 0.8.0    | WebP     | 零         | ≥ 20      |
 
 > 📌 **一句话：** 字节优先于标签 —— 嗅探真实格式、在渲染进程内转码为白名单内的格式（默认 WebP），再交回原生附件通道。
 
@@ -34,9 +34,9 @@ DSH 桌面客户端（Electron/Chromium）的附件通道只接受四种类型�
 这份白名单会打断两种在 Linux 上很常见的场景：
 
 - **截图被声明成 XPM。** 部分截图工具（尤其是 Ubuntu/Wayland 上）会把图片以 `image/xpm` 类型放进剪贴板。像素本身没问题，但这个类型不在白名单里，粘贴直接被拒。
-- **BMP 字节披着 PNG 的皮。** 有些应用交上来的是 BMP（或 TIFF）数据，却声明成 `image/png`。声明类型过了白名单检查，后面解码失败，还是同一个红字。
+- **BMP 字节披着 PNG 的皮。** 有些应用交上来的是 BMP（或基线 TIFF）数据，却声明成 `image/png`。声明类型过了白名单检查，后面解码失败，还是同一个红字。
 
-`dsh-paste-image` 在渲染进程里把这两类问题一起解决：看真实字节、解出剪贴板里真正的内容、重编码为所选输出格式（默认 WebP），再交回原生附件通道。
+`dsh-paste-image` 在渲染进程里把这两类问题一起解决：看真实字节、解出剪贴板里真正的内容（XPM、BMP/DIB、SVG，以及基线 TIFF）、重编码为所选输出格式（默认 WebP），再交回原生附件通道。
 
 ## 工作原理
 
@@ -53,8 +53,8 @@ flowchart LR
 
 1. **捕获。** `install()` 在 `document` 上以捕获阶段挂 `paste` 和 `drop` 监听，确保先于输入框自己的处理逻辑看到事件。
 2. **嗅探。** `handle()` 从 `clipboardData` 或 `dataTransfer` 取出 `File`，`sniff()` 按魔数判断真实格式 —— 不看声明的 MIME 类型。
-3. **重编码。** `normalize()` 对四种原生格式原样放行；其余先解码（XPM、BMP/DIB、SVG 走自带路径，其它交给浏览器），画到画布上（最长边超过 4096 会被缩放），再按所选输出格式（默认 WebP）导出；扩展名随实际编码 MIME（.png/.jpg/.webp）。
-4. **回投。** `handle()` 在 `[data-composer-card]` 上派发一个携带新 `File` 的合成 `drop` 事件，和真实拖拽走同一条路径；`__dshPasteImageRerouted` 标记防止插件截获自己的事件。
+3. **重编码。** `normalize()` 对四种原生格式原样放行；其余先解码（XPM、BMP/DIB、SVG 走自带路径，TIFF 先交给浏览器、失败回退 `decodeTiff()`，其它交给浏览器），画到画布上（最长边超过 4096 会被缩放），再按所选输出格式（默认 WebP）导出；扩展名随实际编码 MIME（.png/.jpg/.webp）。
+4. **回投。** `handle()` 在合适的输入框卡片上派发一个携带新 `File` 的合成 `drop` 事件（事件目标所在卡片 > 当前焦点所在卡片 > 第一张不在 `[inert]`/`[hidden]` 里的卡片；一张都没有时直接放手），和真实拖拽走同一条路径；`__dshPasteImageRerouted` 标记防止插件截获自己的事件。
 
 全部逻辑都在客户端。没有宿主进程、不轮询剪贴板、不发网络请求。
 
@@ -62,19 +62,19 @@ flowchart LR
 
 下表是简版；完整决策流程、BMP 变体网格以及明确不做的格式，见[格式支持参考](docs/formats.md)。
 
-| 格式                     | 常见声明类型    | 处理方式                                                                                                  |
-| ------------------------ | --------------- | --------------------------------------------------------------------------------------------------------- |
-| PNG                      | `image/png`     | 原样放行，不改写                                                                                          |
-| JPEG / JFIF              | `image/jpeg`    | 原样放行，不改写                                                                                          |
-| WebP                     | `image/webp`    | 原样放行，不改写                                                                                          |
-| GIF                      | `image/gif`     | 原样放行，不改写                                                                                          |
-| XPM（XPM3 文本）         | `image/xpm`     | 由 `decodeXpm()` 解码，按所选输出格式重编码（默认 WebP）                                                  |
-| BMP / DIB                | `image/bmp`     | 先交给浏览器解码，失败则用 `decodeBmp()` 兜底：1/4/8/16/24/32 位、RLE4/RLE8、BITFIELDS、OS/2 头与无头 DIB |
-| SVG                      | `image/svg+xml` | 通过 `<img>` 元素光栅化，按所选输出格式重编码（默认 WebP）                                                |
-| ICO / CUR                | `image/x-icon`  | 先交给浏览器解码，失败则取最大的 PNG 压缩条目                                                             |
-| TIFF                     | `image/tiff`    | 能按魔数识别；仅当浏览器自带 TIFF 解码器时才解码（Chromium 没有），否则原样放行                           |
-| AVIF                     | `image/avif`    | Chromium 能解码，按所选输出格式重编码（默认 WebP）                                                        |
-| HEIC / HEIF 等 `image/*` | `image/...`     | 能按魔数识别；浏览器有对应解码器才解码（Chromium 不解 HEIC），否则原样放行                                |
+| 格式                     | 常见声明类型    | 处理方式                                                                                                                                                  |
+| ------------------------ | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PNG                      | `image/png`     | 原样放行，不改写                                                                                                                                          |
+| JPEG / JFIF              | `image/jpeg`    | 原样放行，不改写                                                                                                                                          |
+| WebP                     | `image/webp`    | 原样放行，不改写                                                                                                                                          |
+| GIF                      | `image/gif`     | 原样放行，不改写                                                                                                                                          |
+| XPM（XPM3 文本）         | `image/xpm`     | 由 `decodeXpm()` 解码，按所选输出格式重编码（默认 WebP）                                                                                                  |
+| BMP / DIB                | `image/bmp`     | 先交给浏览器解码，失败则用 `decodeBmp()` 兜底：1/4/8/16/24/32 位、RLE4/RLE8、BITFIELDS、OS/2 头与无头 DIB                                                 |
+| SVG                      | `image/svg+xml` | 通过 `<img>` 元素光栅化，按所选输出格式重编码（默认 WebP）                                                                                                |
+| ICO / CUR                | `image/x-icon`  | 先交给浏览器解码，失败则取最大的 PNG 压缩条目                                                                                                             |
+| TIFF                     | `image/tiff`    | 先交给浏览器解码，失败则用 `decodeTiff()` 回退：基线 TIFF（II/MM、首个 IFD、strip、未压缩 / PackBits / LZW、8 位灰度 / RGB / 调色板）；其余变体保留原文件 |
+| AVIF                     | `image/avif`    | Chromium 能解码，按所选输出格式重编码（默认 WebP）                                                                                                        |
+| HEIC / HEIF 等 `image/*` | `image/...`     | 能按魔数识别；浏览器有对应解码器才解码（Chromium 不解 HEIC），否则原样放行                                                                                |
 
 只有在「魔数属于四种原生格式」**且**「声明类型与之一致」时才原样放行。字节是 JPEG 却声称 `image/png` 的文件会被重编码为所选输出格式（默认 WebP），声明类型从此骗不了人。声明类型为空的原生文件会按嗅探结果重新包一层 `File`（不重编码）；`image/jpg`、`image/x-png`、`image/x-bmp`、`image/x-xpixmap`、`image/svg+xml` 等常见别名视为一致。
 
@@ -114,7 +114,7 @@ npm test
 npm run check
 ```
 
-`npm test` 跑 Node 测试：魔数嗅探、候选判定、各个 BMP 变体、BMP 冒充 PNG 的转码、无头 DIB、原生 PNG 放行、配置页与运行时设置，以及每个语种的展示元数据。`npm run check` 对 `client.js` 和 `lib/index.js` 做语法检查。
+`npm test` 跑 Node 测试：魔数嗅探、候选判定、各个 BMP 变体、基线 TIFF 解码、BMP 冒充 PNG 的转码、无头 DIB、原生 PNG 放行、配置页与运行时设置，以及每个语种的展示元数据。`npm run check` 对 `client.js` 和 `lib/index.js` 做语法检查。
 
 再验证真实链路：
 
@@ -123,7 +123,7 @@ npm run check
 3. 附件正常出现。打开开发者工具（`Ctrl+Shift+I`）→ Console，把日志级别切到 **Verbose**，应能看到：
 
 ```text
-[dsh-paste-image] image/xpm -> image/png 1440x900
+[dsh-paste-image] image/xpm -> image/webp 1440x900
 ```
 
 如果转码失败，插件会保留原文件并打印 `keep original (...)`。
@@ -168,7 +168,8 @@ npm run check
 
 - **XPM：** 只支持 XPM3 文本格式。解析器只读 `c` 颜色键，`m`、`g`、`s` 等键会被忽略；颜色交给浏览器的 CSS 解析器，调色板里带空格的名字（如 `light gray`）不是合法 CSS，会退化为不透明黑色。
 - **BMP：** 支持 1/4/8/16/24/32 位、`BI_RGB`/`BI_RLE8`/`BI_RLE4`/`BI_BITFIELDS`/`BI_ALPHABITFIELDS`、core/扩展头/V4/V5/OS/2 头，以及无文件头的 DIB。2 位和 64 位像素格式不支持。32 位图若没有声明 alpha 掩码，且整幅图 alpha 全为 0，会按不透明处理，不再导出全透明 PNG。
-- **其它编解码器：** SVG 由插件自己光栅化；ICO/CUR 会回退到 PNG 压缩条目；AVIF 依赖浏览器解码器。TIFF 和 HEIC 能被识别，但 Chromium 没有对应解码器，会原样放行、宿主仍然拒绝。插件不捆绑任何第三方解码库。
+- **TIFF：** 内置 `decodeTiff()` 只解基线 TIFF：II/MM 字节序、仅首个 IFD、strip（不支持 tile）、未压缩 / PackBits / LZW、8 位灰度（WhiteIsZero / BlackIsZero）/ RGB / 调色板、SamplesPerPixel 1 或 3、PlanarConfiguration=1、Orientation=1/缺省。16 位、CMYK、tile、alpha/4 sample 以及其它压缩、方向或取样数会被拒绝并保留原文件（宿主照旧拒绝）。
+- **其它编解码器：** SVG 由插件自己光栅化；ICO/CUR 会回退到 PNG 压缩条目；AVIF 依赖浏览器解码器。HEIC 能被识别，但 Chromium 没有对应解码器，会原样放行、宿主仍然拒绝。插件不捆绑任何第三方解码库。
 - **尺寸：** 转码后的图片最长边默认缩到不超过 4096 px，可在[配置](#配置)里调整；原生放行的文件不做任何缩放。
 - **数量：** 一次粘贴或拖入默认最多 8 个文件，可在[配置](#配置)里调整；超过就整批交回原生路径。
 - **扁平化：** 转码结果是一帧静态图（默认 WebP），动画、EXIF 元数据和内嵌色彩配置都不会保留。
@@ -193,14 +194,14 @@ npm run check
 
 插件面向现代 Chromium/Electron 提供的渲染进程 API：`File`/`Blob`、`TextDecoder`、`createImageBitmap`、`canvas.toBlob`、`DataTransfer`/`DragEvent`，以及带 `signal` 的 `addEventListener`。在这套基线上，四处缺失做了显式降级，避免某个 API 不存在时插件整体失效或吞掉原生事件：
 
-| 缺失的能力                   | 降级行为                                                                                       |
-| ---------------------------- | ---------------------------------------------------------------------------------------------- |
-| `AbortController`            | `install()` 改用不带 `signal` 的监听，disposer 用 `removeEventListener` 精确卸载               |
-| `canvas.toBlob`              | `encodeCanvas()` 回退到 `toDataURL()`，再把 base64 解码成 `Blob`                               |
-| `DataTransfer` / `DragEvent` | `handle()` 在 claim 事件与 `preventDefault()` 之前返回，浏览器原生 paste/drop 路径完全不受影响 |
-| `[data-composer-card]`       | `handle()` 拿不到目标就直接返回：不 claim、不 `preventDefault()`，原生粘贴保持原样             |
+| 缺失的能力                   | 降级行为                                                                                                                               |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `AbortController`            | `install()` 改用不带 `signal` 的监听，disposer 用 `removeEventListener` 精确卸载                                                       |
+| `canvas.toBlob`              | `encodeCanvas()` 回退到 `toDataURL()`，再把 base64 解码成 `Blob`                                                                       |
+| `DataTransfer` / `DragEvent` | `handle()` 在 claim 事件与 `preventDefault()` 之前返回，浏览器原生 paste/drop 路径完全不受影响                                         |
+| `[data-composer-card]`       | `handle()` 按事件目标卡片 > 焦点卡片 > 第一张可用卡片挑选目标；一张都没有就直接返回：不 claim、不 `preventDefault()`，原生粘贴保持原样 |
 
-缺少 `slice()`/`size` 的类 `File` 对象无法只读文件头，会退回原有的全量读取路径。CI 在 Node 20、22、24 上运行全部测试，并额外跑一个 `bench/bench.mjs --quick` 冒烟任务；当前共 102 个测试，覆盖无头 DIB、1/4/8/16/24/32 位 BMP、RLE4/RLE8、BITFIELDS、OS/2 core header、TIFF/HEIC/AVIF 嗅探、MIME 别名直通、BMP 冒充 PNG、8 文件上限、非图片透传、上面四条降级路径，以及配置页的注册契约与设置行为。逐格式的平台差异与浏览器能力依赖见[格式支持](docs/formats.md)。
+缺少 `slice()`/`size` 的类 `File` 对象无法只读文件头，会退回原有的全量读取路径。CI 在 Node 20、22、24 上运行完整测试套件，并额外跑一个 `bench/bench.mjs --quick` 冒烟任务。测试覆盖无头 DIB、1/4/8/16/24/32 位 BMP、RLE4/RLE8、BITFIELDS、OS/2 core header、基线 TIFF 解码、TIFF/HEIC/AVIF 嗅探、MIME 别名直通、BMP 冒充 PNG、8 文件上限、非图片透传、上面四条降级路径，以及配置页的注册契约与设置行为。逐格式的平台差异与浏览器能力依赖见[格式支持](docs/formats.md)。
 
 ## 安全与隐私
 

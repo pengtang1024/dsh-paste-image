@@ -2,7 +2,7 @@
 
 Diese Seite erklärt, wie dsh-paste-image fast jedes Bild — selbst eines mit falsch deklariertem Typ — beim Einfügen oder Ziehen in den Composer von DeepSeek Harness übernimmt. Sie folgt [`how-it-works.md`](how-it-works.md) und spiegelt die aktuelle Implementierung wider: PNG / JPEG / WebP als Ausgabe, Konvertierungsschalter pro Format und Einstellungen im `localStorage` des Browsers.
 
-> 📖 **Einordnung:** Diese Seite ist ein benutzerorientierter Ablaufüberblick; die Code-Landkarte Funktion für Funktion mit Zeilenverweisen finden Sie unter [Funktionsweise im Detail](how-it-works.md).
+> 📖 **Einordnung:** Diese Seite ist ein benutzerorientierter Ablaufüberblick; die Code-Landkarte Funktion für Funktion finden Sie unter [Funktionsweise im Detail](how-it-works.md).
 
 ## Ablauf im Überblick
 
@@ -24,6 +24,7 @@ Einfügen / Ziehen (Capture-Phase)
         | SVG       -> loadSvg() + Rasterisierung über <img>
         | BMP / DIB -> createImageBitmap(), Rückfall decodeBmp()
         |              (eingebettete JPEG/PNG-Daten zuerst entpackt)
+        | TIFF      -> createImageBitmap(), Rückfall decodeTiff()
         | ICO / CUR -> createImageBitmap(), Rückfall auf größten PNG-Eintrag
         | sonst     -> createImageBitmap()
         v
@@ -61,7 +62,7 @@ Das Plugin horcht im Capture-Modus (`addEventListener(..., true)`) auf `paste` u
 - Das Ereignis bereits die Markierung `REROUTED` trägt: verhindert Rekursion, weil das Plugin sein eigenes synthetisches Ereignis erneut sieht.
 - Keine Dateien vorhanden sind oder mehr als `maxFiles` (Standard 8, einstellbar 1–8): der gesamte Stapel geht an den nativen Pfad, ohne Teilkonvertierung.
 - Keine Datei ein Bildkandidat ist: der deklarierte Typ muss mit `image/` beginnen oder der Dateiname auf eine Bildendung enden; reines Einfügen von Text trifft nie zu.
-- Die Konstruktoren `DataTransfer` / `DragEvent` fehlen oder die Composer-Karte (`[data-composer-card]`) nicht gefunden wird: das Plugin gibt das Ereignis frei und der native Browserpfad läuft weiter.
+- Die Konstruktoren `DataTransfer` / `DragEvent` fehlen oder keine nutzbare Composer-Karte gefunden wird (Auswahl: Karte des Ereignisziels > Karte mit dem Fokus > erste Karte, die weder `[inert]` noch `[hidden]` ist; ist keine vorhanden): das Plugin gibt das Ereignis frei und der native Browserpfad läuft weiter.
 
 Jede Kandidatendatei wird in einem eigenen `try/catch` konvertiert; bei Misserfolg bleibt die Originaldatei erhalten.
 
@@ -78,11 +79,11 @@ Jede Kandidatendatei wird in einem eigenen `try/catch` konvertiert; bei Misserfo
 - Der deklarierte Typ ist leer: die Bytes werden in ein `File` mit dem erkannten Typ neu verpackt (ohne Neukodierung), damit sie die Whitelist des Hosts passieren.
 - Der deklarierte Typ widerspricht den echten Bytes (z. B. BMP behauptet PNG): er wird konvertiert und in das gewählte Ausgabeformat neu kodiert.
 
-Bei der Konvertierung wird die Endung durch die tatsächliche Kodierung ersetzt (`shot.xpm` → `shot.png`); neu typisierte native Dateien behalten ihre Endung. Eine MIME-Aliastabelle (`image/jpg`, `image/x-png`, `image/svg+xml`, usw.) normalisiert Schreibweisen zuerst, damit intakte Dateien nicht unnötig neu kodiert werden.
+Bei der Konvertierung wird die Endung durch die tatsächliche Kodierung ersetzt (standardmäßig `shot.xpm` → `shot.webp`); neu typisierte native Dateien behalten ihre Endung. Eine MIME-Aliastabelle (`image/jpg`, `image/x-png`, `image/svg+xml`, usw.) normalisiert Schreibweisen zuerst, damit intakte Dateien nicht unnötig neu kodiert werden.
 
 ## 5. Dekodierung und Kodierung
 
-Dekodierungspfade: XPM nutzt den integrierten Dekoder; SVG wird über `<img>` rasterisiert (Chromium bietet für SVG-Blobs kein `createImageBitmap()`); alles andere geht an `createImageBitmap()`, wobei BMP auf `decodeBmp()` zurückfällt oder eingebettetes JPEG/PNG entpackt und ICO auf den größten PNG-Eintrag zurückfällt. Die Größe wird mit `scale = min(1, maxSide / längste Seite)` skaliert; kleine Bilder bleiben unverändert.
+Dekodierungspfade: XPM nutzt den integrierten Dekoder; SVG wird über `<img>` rasterisiert (Chromium bietet für SVG-Blobs kein `createImageBitmap()`); alles andere geht an `createImageBitmap()`, wobei BMP auf `decodeBmp()` zurückfällt oder eingebettetes JPEG/PNG entpackt, TIFF auf `decodeTiff()` (Basis-TIFF) zurückfällt und ICO auf den größten PNG-Eintrag zurückfällt. Die Größe wird mit `scale = min(1, maxSide / längste Seite)` skaliert; kleine Bilder bleiben unverändert.
 
 Die Kodierung läuft über `encodeCanvas()`: PNG ist verlustfrei und erhält keinen Qualitätsparameter; JPEG wird zuerst auf undurchsichtigem Weiß komponiert (transparente Pixel werden nicht schwarz), WebP behält die Transparenz, beide erhalten `quality`. Der endgültige Typ stammt aus dem tatsächlichen `blob.type` des Browsers, mit PNG als Rückfall, wenn er nicht erkannt wird.
 
@@ -92,7 +93,7 @@ Die Kodierung läuft über `encodeCanvas()`: PNG ist verlustfrei und erhält kei
 
 ## 7. Fehlerbehandlung und Protokollierung
 
-Die Konvertierung läuft pro Datei in einem `try/catch`. Erfolg protokolliert eine Zeile wie `image/xpm -> image/png 1440x900`; Misserfolg protokolliert `keep original (image/bmp): ...` und behält die Originaldatei — eine schlechte Datei blockiert nie die anderen, der synthetische Drop findet trotzdem statt, und das Ergebnis ist der übliche Host-Fehler statt Stille. Die Ausgabe läuft über `console.debug`; die Browser-Konsole muss auf Verbose stehen, um sie zu sehen.
+Die Konvertierung läuft pro Datei in einem `try/catch`. Erfolg protokolliert eine Zeile wie `image/xpm -> image/webp 1440x900` (der Typ folgt dem gewählten Ausgabeformat, standardmäßig WebP); Misserfolg protokolliert `keep original (image/bmp): ...` und behält die Originaldatei — eine schlechte Datei blockiert nie die anderen, der synthetische Drop findet trotzdem statt, und das Ergebnis ist der übliche Host-Fehler statt Stille. Die Ausgabe läuft über `console.debug`; die Browser-Konsole muss auf Verbose stehen, um sie zu sehen.
 
 ## 8. Einstellungen und Konfigurationsseite
 
@@ -115,7 +116,8 @@ Einstellungen liegen ausschließlich im `localStorage` des Browsers (Schlüssel 
 
 ## 9. Grenzen und nicht unterstützte Fälle
 
-- **HEIC / TIFF**: Signaturen werden erkannt, aber nicht dekodiert (kein integrierter Dekoder), die Dateien bleiben unverändert.
+- **HEIC**: die Signatur wird erkannt, aber nicht dekodiert (kein integrierter Dekoder), die Dateien bleiben unverändert.
+- **TIFF**: unterstützt wird Basis-TIFF – zuerst `createImageBitmap()`, dann `decodeTiff()` als Rückfall: II/MM-Byte-Reihenfolge, nur die erste IFD, Strips (keine Tiles), unkomprimiert / PackBits / LZW, 8-Bit-Graustufen (WhiteIsZero / BlackIsZero) / RGB / Palette, SamplesPerPixel 1 oder 3, PlanarConfiguration=1, Orientation=1/Standard. 16-Bit, CMYK, Tiles, Alpha / 4 Sample sowie andere Komprimierung, Ausrichtung oder Sample-Anzahl werden abgelehnt und das Original bleibt erhalten.
 - **XPM**: XPM1/XPM2-Headerlayouts und andere Farbkeys als `c` werden nicht unterstützt; Palettennamen, die keine gültigen CSS-Farben sind (etwa das zweiwörtliche `light gray`), werden opak schwarz; `None` ist vollständig transparent.
 - **BMP / DIB**: unterstützt Headerlängen 12/40/52/56/64/108/124, Bittiefen 1/4/8/16/24/32, Kompression BI_RGB / RLE8 / RLE4 / BITFIELDS / ALPHABITFIELDS, eingebettetes JPEG/PNG und Bitmaps von oben nach unten; Bilder über 64 Mi Pixel werden vor der Speicherzuweisung abgelehnt. Ein 32-Bit-Alphakanal mit ausschließlich Nullen wird als opak behandelt.
 - **ICO / CUR**: nur Icons mit einem PNG-Eintrag werden unterstützt (der größte nach Fläche); reine DIB-Icons und Cursor nicht.

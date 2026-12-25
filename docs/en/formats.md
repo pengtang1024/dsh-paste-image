@@ -2,7 +2,7 @@
 
 This page is the reference for what happens to a pasted or dropped file: how the type is decided, which decoder handles it, what the output is, and which formats are intentionally left alone. The user-facing summary lives in the [README](../../README.en.md#supported-formats); this document is the detail behind it.
 
-> 🧭 **Reading route:** decision pipeline → format matrix → BMP variants → unsupported formats → checklist for adding a format.
+> 🧭 **Reading route:** decision pipeline → format matrix → BMP and TIFF variants → unsupported formats → checklist for adding a format.
 
 ## Decision pipeline
 
@@ -30,20 +30,20 @@ flowchart TD
 
 ## Format matrix
 
-| Family                      | Sniffed as                   | Decode path                                                                           | Result                                        |
-| --------------------------- | ---------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------- |
-| PNG, JPEG, WebP, GIF        | Their own type               | None — bytes are forwarded                                                            | Unchanged file                                |
-| Same, but mislabelled       | The real type                | Canvas decode → PNG                                                                   | Real PNG with a `.png` name                   |
-| XPM3 text                   | `image/xpm`                  | `decodeXpm()` — in-house parser, colours resolved through the browser's CSS parser    | PNG                                           |
-| BMP with a file header      | `image/bmp`                  | Chromium `createImageBitmap()` first; `decodeBmp()` when Chromium refuses the variant | PNG                                           |
-| Headerless DIB (`CF_DIB`)   | `image/bmp`                  | `decodeBmp()` only — Chromium expects the 14-byte file header                         | PNG                                           |
-| BMP with `BI_JPEG`/`BI_PNG` | `image/bmp`                  | `bmpEmbedded()` unwraps the payload, then the browser decodes it                      | PNG                                           |
-| SVG                         | `image/svg`                  | `loadSvg()` — `<img>` element on an object URL, then canvas                           | PNG, sized from `width`/`height` or `viewBox` |
-| ICO / CUR                   | `image/x-icon`               | Chromium first; `icoPngEntry()` falls back to the largest PNG-compressed entry        | PNG                                           |
-| AVIF                        | `image/avif`                 | Chromium `createImageBitmap()`                                                        | PNG (first frame)                             |
-| TIFF                        | `image/tiff`                 | Detected, then offered to the browser — Chromium has no TIFF codec                    | Original kept; host rejects it as before      |
-| HEIC / HEIF                 | `image/heic`                 | Detected, then offered to the browser — Chromium has no HEIC codec                    | Original kept; host rejects it as before      |
-| Any other `image/*`         | Whatever the browser accepts | `createImageBitmap()` with the declared type                                          | PNG, or original kept                         |
+| Family                      | Sniffed as                   | Decode path                                                                           | Result                                                                                                                    |
+| --------------------------- | ---------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| PNG, JPEG, WebP, GIF        | Their own type               | None — bytes are forwarded                                                            | Unchanged file                                                                                                            |
+| Same, but mislabelled       | The real type                | Canvas decode → re-encode                                                             | Selected output format (WebP by default), extension follows the actual encoding                                           |
+| XPM3 text                   | `image/xpm`                  | `decodeXpm()` — in-house parser, colours resolved through the browser's CSS parser    | Selected output format (WebP by default)                                                                                  |
+| BMP with a file header      | `image/bmp`                  | Chromium `createImageBitmap()` first; `decodeBmp()` when Chromium refuses the variant | Selected output format (WebP by default)                                                                                  |
+| Headerless DIB (`CF_DIB`)   | `image/bmp`                  | `decodeBmp()` only — Chromium expects the 14-byte file header                         | Selected output format (WebP by default)                                                                                  |
+| BMP with `BI_JPEG`/`BI_PNG` | `image/bmp`                  | `bmpEmbedded()` unwraps the payload, then the browser decodes it                      | Selected output format (WebP by default)                                                                                  |
+| SVG                         | `image/svg`                  | `loadSvg()` — `<img>` element on an object URL, then canvas                           | Selected output format (WebP by default), sized from `width`/`height` or `viewBox`                                        |
+| ICO / CUR                   | `image/x-icon`               | Chromium first; `icoPngEntry()` falls back to the largest PNG-compressed entry        | Selected output format (WebP by default)                                                                                  |
+| AVIF                        | `image/avif`                 | Chromium `createImageBitmap()`                                                        | Selected output format (WebP by default) (first frame)                                                                    |
+| TIFF                        | `image/tiff`                 | Browser `createImageBitmap()` first, `decodeTiff()` fallback (baseline TIFF)          | Selected output format (WebP by default); variants outside the baseline keep the original, rejected by the host as before |
+| HEIC / HEIF                 | `image/heic`                 | Detected, then offered to the browser — Chromium has no HEIC codec                    | Original kept; host rejects it as before                                                                                  |
+| Any other `image/*`         | Whatever the browser accepts | `createImageBitmap()` with the declared type                                          | Selected output format (WebP by default), or original kept                                                                |
 
 "Alias spellings" are the values that point at a canonical type: `image/jpg`, `image/pjpeg` → `image/jpeg`; `image/x-png` → `image/png`; `image/x-bmp`, `image/x-ms-bmp`, `image/x-win-bitmap` → `image/bmp`; `image/vnd.microsoft.icon` → `image/x-icon`; `image/x-xpixmap`, `image/x-xpm` → `image/xpm`; `image/svg+xml` → `image/svg`.
 
@@ -63,9 +63,23 @@ flowchart TD
 
 > 🛡️ **Guard rails:** a file larger than 64 Mi pixels (or a canvas that would need more than that) is rejected before allocation, every row read is bounds-checked, and RLE streams stop at `EOF`, `delta` or the end of the buffer.
 
+## TIFF support range
+
+`decodeTiff()` decodes baseline TIFF only, and only runs as a fallback after the browser's decoder fails:
+
+| Dimension   | Supported                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------ |
+| Byte order  | II (little-endian) and MM (big-endian)                                                     |
+| IFD         | First IFD only; multi-page TIFFs yield the first page                                      |
+| Storage     | Strips; tiles are not supported                                                            |
+| Compression | Uncompressed (1), PackBits (32773), LZW (5)                                                |
+| Pixels      | 8-bit grey (WhiteIsZero / BlackIsZero), 8-bit RGB, 8-bit palette (high 8 bits of ColorMap) |
+| Sampling    | SamplesPerPixel 1 or 3; PlanarConfiguration=1; Orientation=1 or absent                     |
+
+16-bit, CMYK, tiles, alpha (4 samples) and any other compression, orientation or sample count are rejected (throwing `tiff: ...`); the original file is kept and the host rejects it as before.
+
 ## What is not supported, and why
 
-- **TIFF.** Chromium ships no TIFF codec. A baseline decoder (uncompressed, PackBits, LZW; 8-bit grey/RGB/palette) is feasible without dependencies, but it has not been written, so TIFF is detected and passed through to fail exactly as it did without the plugin. This is the most likely next format.
 - **HEIC / HEIF.** Decoding requires an HEVC decoder. Bundling one as wasm would multiply the plugin size and break the "one script, no network, no third-party decoder" property, so HEIC is detected and left alone by design. iPhone photos pasted from the Files app or dragged in as `.heic` will keep failing.
 - **`BI_CMYK` BMPs (compression 11/12/13).** CMYK bitmaps are rare outside print pipelines. `parseBmp()` refuses them explicitly (`bmp: unsupported compression 11`) rather than guessing channel order, so the original is kept and the log says why.
 - **2-bit and 64-bit BMPs.** Only ever produced by old OS/2 software and a handful of specialised tools.
@@ -78,9 +92,9 @@ flowchart TD
 The plugin is deliberately dependency-free, so a new format is either a small parser in `client.js` or a new entry in the browser-decoder path. The checklist:
 
 1. **Sniff it.** Add the magic-byte branch to `sniff()`; put the more specific signatures before the generic ones. If the format has no reliable signature (text-based, like XPM), require a structural check instead of a prefix.
-2. **Decode it.** Write a `decode<Format>()` that returns RGBA pixel data for `canvasOf()`, or return a drawable image for the `<img>` path. Validate every length before reading, cap the pixel count with `MAX_PIXELS`, and throw a short `format: reason` error on anything unexpected.
-3. **Route it.** Add the type to `toCanvas()` (or to `NATIVE_TYPES` if it should pass through) and, if it is not a native type, to the extension list in `IMAGE_EXT`.
-4. **Test it.** Extend `tests/helpers/dom.mjs` with a builder if the bytes are non-trivial, and add cases to `tests/client.test.mjs` for: sniffing, the happy path, a truncated file, and the "declared type lies" case.
+2. **Decode it.** Write a `decode<Format>()` that returns RGBA pixel data for `canvasOf()`, or return a drawable image for the `<img>` path. Validate every length before reading, cap the pixel count with `MAX_PIXELS`, and throw a short `format: reason` error on anything unexpected — TIFF's `decodeTiff()` follows exactly this contract, throwing on every variant it cannot read so the caller keeps the original file.
+3. **Route it.** Add the type to `toCanvas()` (or to `NATIVE_TYPES` if it should pass through) and, if it is not a native type, to the extension list in `IMAGE_EXT`. For a "browser first, built-in decoder as fallback" format, call `decode<Format>()` after `createImageBitmap()` rejects, as TIFF does.
+4. **Test it.** Extend `tests/helpers/dom.mjs` with a builder if the bytes are non-trivial, and add cases to `tests/client.test.mjs` (a per-format file works too — TIFF lives in `tests/tiff.test.mjs`) for: sniffing, the happy path, a truncated file, and the "declared type lies" case.
 5. **Document it.** Update the matrix above, the table and limitations in `README.md` and every translation, and the `Pass-through` paragraph if the rules changed.
 6. **Release-note it.** Add an entry under `[Unreleased]` in `CHANGELOG.md`; the maintainer folds it into the next version.
 

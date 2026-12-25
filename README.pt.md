@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![npm](https://img.shields.io/npm/v/dsh-paste-image.svg)](https://www.npmjs.com/package/dsh-paste-image)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
-[![version](https://img.shields.io/badge/version-0.7.0-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.0-blue.svg)](CHANGELOG.md)
 
 [简体中文](docs/DETAIL.zh.md) · [English](docs/DETAIL.en.md) · [Español](docs/DETAIL.es.md) · [Français](docs/DETAIL.fr.md) · [Deutsch](docs/DETAIL.de.md) · [Русский](docs/DETAIL.ru.md) · [Português](docs/DETAIL.pt.md)
 
@@ -12,7 +12,7 @@ Cole ou arraste quase qualquer imagem para o DeepSeek Harness — mesmo quando a
 
 | Versão atual | Saída padrão | Dependências em runtime | Requisito do Node |
 | ------------ | ------------ | ----------------------- | ----------------- |
-| 0.7.0        | WebP         | nenhuma                 | >= 20             |
+| 0.8.0        | WebP         | nenhuma                 | >= 20             |
 
 > 📌 **Em uma frase:** os bytes valem mais que o rótulo — detecte o formato real, recodifique no renderer para um formato da lista de permissões (WebP por padrão) e devolva ao canal normal de anexos.
 
@@ -34,9 +34,9 @@ O cliente desktop do DSH (Electron/Chromium) aceita exatamente quatro tipos de a
 Essa lista branca quebra duas coisas que acontecem o tempo todo no Linux:
 
 - **Capturas de tela declaradas como XPM.** Algumas ferramentas de captura de tela, principalmente no Ubuntu/Wayland, colocam a imagem na área de transferência com o tipo `image/xpm`. Os pixels estão corretos; o rótulo é que não está na lista branca, então a colagem é rejeitada.
-- **Bytes BMP vestindo rótulo de PNG.** Alguns aplicativos entregam um payload BMP (ou TIFF) declarando `image/png`. O tipo declarado passa na verificação da lista branca, o decodificador falha depois, e você recebe o mesmo erro em vermelho.
+- **Bytes BMP vestindo rótulo de PNG.** Alguns aplicativos entregam um payload BMP (ou TIFF básico) declarando `image/png`. O tipo declarado passa na verificação da lista branca, o decodificador falha depois, e você recebe o mesmo erro em vermelho.
 
-O `dsh-paste-image` resolve os dois casos dentro do renderer: ele olha os bytes reais, decodifica o que a área de transferência realmente contém, recodifica no formato de saída escolhido (WebP por padrão) e devolve o resultado ao canal normal de anexos.
+O `dsh-paste-image` resolve os dois casos dentro do renderer: ele olha os bytes reais, decodifica o que a área de transferência realmente contém (XPM, BMP/DIB, SVG e TIFF básico), recodifica no formato de saída escolhido (WebP por padrão) e devolve o resultado ao canal normal de anexos.
 
 ## Como funciona
 
@@ -53,8 +53,8 @@ flowchart LR
 
 1. **Captura.** `install()` registra listeners de `paste` e `drop` em `document` na fase de captura, para que o plugin veja o evento antes do composer.
 2. **Detecção.** `handle()` lê os objetos `File` de `clipboardData` ou `dataTransfer`, e `sniff()` identifica o formato real pelos magic bytes — não pelo tipo MIME declarado.
-3. **Recodificação.** `normalize()` deixa os quatro formatos nativos passarem intactos. Todo o resto é decodificado (caminhos dedicados para XPM, BMP/DIB e SVG, o codec do próprio navegador para o restante), desenhado em um canvas limitado a 4096 px no lado mais longo e exportado no formato de saída escolhido (WebP por padrão); a extensão segue o MIME real (`.png`/`.jpg`/`.webp`).
-4. **Redirecionamento.** `handle()` dispara um evento `drop` sintético carregando o novo `File` em `[data-composer-card]`, que é o mesmo caminho percorrido por um arrastar-e-soltar real. Um marcador `__dshPasteImageRerouted` impede que o plugin intercepte o próprio evento.
+3. **Recodificação.** `normalize()` deixa os quatro formatos nativos passarem intactos. Todo o resto é decodificado (caminhos dedicados para XPM, BMP/DIB e SVG; TIFF primeiro pelo navegador com fallback em `decodeTiff()`; o codec do próprio navegador para o restante), desenhado em um canvas limitado a 4096 px no lado mais longo e exportado no formato de saída escolhido (WebP por padrão); a extensão segue o MIME real (`.png`/`.jpg`/`.webp`).
+4. **Redirecionamento.** `handle()` dispara um evento `drop` sintético carregando o novo `File` no cartão do compositor adequado (cartão do alvo do evento > cartão focado > primeiro cartão que não seja `[inert]` nem `[hidden]`; se não houver nenhum, não dispara nada), que é o mesmo caminho percorrido por um arrastar-e-soltar real. Um marcador `__dshPasteImageRerouted` impede que o plugin intercepte o próprio evento.
 
 Tudo isso roda no cliente. Não existe processo host, não há polling da área de transferência e nenhuma requisição de rede é feita.
 
@@ -62,19 +62,19 @@ Tudo isso roda no cliente. Não existe processo host, não há polling da área 
 
 Esta tabela é a versão curta. A [referência de suporte a formatos](docs/formats.md) explica o pipeline de decisão, a grade completa de variantes de BMP e o que está intencionalmente fora de escopo.
 
-| Formato                       | Tipo declarado típico | O que acontece                                                                                                                                     |
-| ----------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PNG                           | `image/png`           | Passa intacto, sem alterações                                                                                                                      |
-| JPEG / JFIF                   | `image/jpeg`          | Passa intacto, sem alterações                                                                                                                      |
-| WebP                          | `image/webp`          | Passa intacto, sem alterações                                                                                                                      |
-| GIF                           | `image/gif`           | Passa intacto, sem alterações                                                                                                                      |
-| XPM (texto XPM3)              | `image/xpm`           | Decodificado por `decodeXpm()`, recodificado no formato de saída escolhido (WebP por padrão)                                                       |
-| BMP / DIB                     | `image/bmp`           | Decodificação pelo navegador primeiro, fallback em `decodeBmp()`: 1/4/8/16/24/32 bits, RLE4/RLE8, BITFIELDS, cabeçalhos OS/2 e DIBs sem cabeçalho  |
-| SVG                           | `image/svg+xml`       | Rasterizado por meio de um elemento `<img>`, recodificado no formato de saída escolhido (WebP por padrão)                                          |
-| ICO / CUR                     | `image/x-icon`        | Decodificação pelo navegador primeiro, depois fallback para a maior entrada comprimida em PNG                                                      |
-| TIFF                          | `image/tiff`          | Detectado pelos magic bytes; decodificado apenas se o navegador tiver um codec TIFF (o Chromium não tem); caso contrário, o original passa intacto |
-| AVIF                          | `image/avif`          | Decodificado pelo Chromium, recodificado no formato de saída escolhido (WebP por padrão)                                                           |
-| HEIC / HEIF, outros `image/*` | `image/...`           | Detectado pelos magic bytes; decodificado apenas quando o navegador tem o codec (o Chromium não decodifica HEIC); caso contrário, passa intacto    |
+| Formato                       | Tipo declarado típico | O que acontece                                                                                                                                                                                                              |
+| ----------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PNG                           | `image/png`           | Passa intacto, sem alterações                                                                                                                                                                                               |
+| JPEG / JFIF                   | `image/jpeg`          | Passa intacto, sem alterações                                                                                                                                                                                               |
+| WebP                          | `image/webp`          | Passa intacto, sem alterações                                                                                                                                                                                               |
+| GIF                           | `image/gif`           | Passa intacto, sem alterações                                                                                                                                                                                               |
+| XPM (texto XPM3)              | `image/xpm`           | Decodificado por `decodeXpm()`, recodificado no formato de saída escolhido (WebP por padrão)                                                                                                                                |
+| BMP / DIB                     | `image/bmp`           | Decodificação pelo navegador primeiro, fallback em `decodeBmp()`: 1/4/8/16/24/32 bits, RLE4/RLE8, BITFIELDS, cabeçalhos OS/2 e DIBs sem cabeçalho                                                                           |
+| SVG                           | `image/svg+xml`       | Rasterizado por meio de um elemento `<img>`, recodificado no formato de saída escolhido (WebP por padrão)                                                                                                                   |
+| ICO / CUR                     | `image/x-icon`        | Decodificação pelo navegador primeiro, depois fallback para a maior entrada comprimida em PNG                                                                                                                               |
+| TIFF                          | `image/tiff`          | Decodificação pelo navegador primeiro, fallback em `decodeTiff()`: TIFF básico (II/MM, primeira IFD, strips, sem compressão / PackBits / LZW, escala de cinza / RGB / paleta de 8 bits); outras variantes mantêm o original |
+| AVIF                          | `image/avif`          | Decodificado pelo Chromium, recodificado no formato de saída escolhido (WebP por padrão)                                                                                                                                    |
+| HEIC / HEIF, outros `image/*` | `image/...`           | Detectado pelos magic bytes; decodificado apenas quando o navegador tem o codec (o Chromium não decodifica HEIC); caso contrário, passa intacto                                                                             |
 
 O repasse intacto só acontece quando os magic bytes correspondem a um dos quatro tipos nativos **e** o tipo declarado concorda. Um arquivo cujos bytes são JPEG mas que declara `image/png` é recodificado no formato de saída escolhido (WebP por padrão), então o tipo declarado não consegue mais mentir. Um arquivo nativo sem nenhum tipo declarado é reembrulhado com o tipo detectado em vez de ser recodificado, e grafias alternativas comuns (`image/jpg`, `image/x-png`, `image/x-bmp`, `image/x-xpixmap`, `image/svg+xml`, …) contam como concordância.
 
@@ -114,7 +114,7 @@ npm test
 npm run check
 ```
 
-`npm test` roda a suíte de testes Node: detecção por magic bytes, identificação de candidatos, cada variante de BMP, a conversão de PNG rotulado como BMP, DIBs sem cabeçalho, o repasse intacto de nativos, a página de configurações e suas configurações em runtime, além dos metadados de exibição distribuídos para cada idioma. `npm run check` faz a verificação de sintaxe de `client.js` e `lib/index.js`.
+`npm test` roda a suíte de testes Node: detecção por magic bytes, identificação de candidatos, cada variante de BMP, decodificação de TIFF básico, a conversão de BMP declarado como PNG, DIBs sem cabeçalho, o repasse intacto de nativos, a página de configurações e suas configurações em runtime, além dos metadados de exibição distribuídos para cada idioma. `npm run check` faz a verificação de sintaxe de `client.js` e `lib/index.js`.
 
 Depois confira o fluxo real:
 
@@ -123,7 +123,7 @@ Depois confira o fluxo real:
 3. O anexo aparece. Abra o DevTools (`Ctrl+Shift+I`) → Console, mude o nível para **Verbose** e procure uma linha como:
 
 ```text
-[dsh-paste-image] image/xpm -> image/png 1440x900
+[dsh-paste-image] image/xpm -> image/webp 1440x900
 ```
 
 Se a conversão falhar, o plugin mantém o arquivo original e registra `keep original (...)`.
@@ -168,7 +168,8 @@ As configurações ficam apenas no `localStorage` deste navegador, sob a chave `
 
 - **XPM:** apenas o formato de texto XPM3. O parser lê a chave de cor `c`; outras chaves, como `m`, `g` e `s`, são ignoradas. As cores são resolvidas pelo parser CSS do navegador, então nomes de paleta que não são cores CSS válidas, como o `light gray` de duas palavras, caem para preto opaco.
 - **BMP:** 1/4/8/16/24/32 bits, `BI_RGB`, `BI_RLE8`, `BI_RLE4`, `BI_BITFIELDS` e `BI_ALPHABITFIELDS`, com cabeçalhos core, estendido, V4/V5 ou OS/2 — além de DIBs sem cabeçalho. Variantes de 2 bits e de 64 bits por pixel não são suportadas. Para arquivos de 32 bits sem máscara alfa declarada, um canal alfa todo zerado é tratado como opaco em vez de produzir um PNG totalmente transparente.
-- **Outros codecs:** SVG é rasterizado internamente; ICO/CUR recorrem a entradas comprimidas em PNG; AVIF depende do decodificador do navegador. TIFF e HEIC são detectados, mas o Chromium não traz codec para eles, então o original passa intacto e o host o rejeita como antes. Nenhum decodificador de terceiros está incluído.
+- **TIFF:** o `decodeTiff()` integrado decodifica apenas TIFF básico: ordem de bytes II/MM, apenas a primeira IFD, strips (sem tiles), sem compressão / PackBits / LZW, escala de cinza (WhiteIsZero / BlackIsZero) / RGB / paleta de 8 bits, SamplesPerPixel 1 ou 3, PlanarConfiguration=1 e Orientation=1/padrão. 16 bits, CMYK, tiles, alfa / 4 amostras e outra compressão, orientação ou contagem de amostras são rejeitados e o arquivo original é mantido (o host o rejeita como antes).
+- **Outros codecs:** SVG é rasterizado internamente; ICO/CUR recorrem a entradas comprimidas em PNG; AVIF depende do decodificador do navegador. HEIC é detectado, mas o Chromium não traz codec para ele, então o original passa intacto e o host o rejeita como antes. Nenhum decodificador de terceiros está incluído.
 - **Tamanho:** imagens convertidas são reduzidas, por padrão, a no máximo 4096 px no lado mais longo; ajuste em [Configurações](#configurações). Arquivos nativos que passam intactos não são redimensionados.
 - **Quantidade de arquivos:** uma colagem ou soltura pode conter, por padrão, no máximo 8 arquivos; ajuste em [Configurações](#configurações). Lotes maiores são deixados inteiramente para o caminho nativo.
 - **Achatamento:** uma imagem convertida vira um único quadro estático no formato de saída escolhido (WebP por padrão). Animação, metadados EXIF e perfis de cor embutidos não são preservados.
@@ -193,14 +194,14 @@ A otimização fica apenas dentro do código síncrono do renderer: nenhum worke
 
 O plugin mira as APIs de renderer que o Chromium/Electron moderno oferece: `File`/`Blob`, `TextDecoder`, `createImageBitmap`, `canvas.toBlob`, `DataTransfer`/`DragEvent` e `addEventListener` com `signal`. Sobre essa base, quatro ausências têm degradacão explícita, para que uma API faltando nunca desative o plugin por inteiro nem engula um evento nativo:
 
-| Recurso ausente              | Comportamento de fallback                                                                                                               |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `AbortController`            | `install()` registra listeners sem `signal`, e o disposer os remove com `removeEventListener`                                           |
-| `canvas.toBlob`              | `encodeCanvas()` cai para `toDataURL()` e depois decodifica o base64 em `Blob`                                                          |
-| `DataTransfer` / `DragEvent` | `handle()` retorna antes de assumir o evento ou chamar `preventDefault()`, deixando o caminho nativo de paste/drop do navegador intacto |
-| `[data-composer-card]`       | `handle()` retorna assim que o alvo falta: não assume, não chama `preventDefault()`, e o paste nativo continua como antes               |
+| Recurso ausente              | Comportamento de fallback                                                                                                                                                                                         |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AbortController`            | `install()` registra listeners sem `signal`, e o disposer os remove com `removeEventListener`                                                                                                                     |
+| `canvas.toBlob`              | `encodeCanvas()` cai para `toDataURL()` e depois decodifica o base64 em `Blob`                                                                                                                                    |
+| `DataTransfer` / `DragEvent` | `handle()` retorna antes de assumir o evento ou chamar `preventDefault()`, deixando o caminho nativo de paste/drop do navegador intacto                                                                           |
+| `[data-composer-card]`       | `handle()` escolhe o cartão do alvo do evento > o cartão focado > o primeiro cartão disponível; se não houver nenhum, retorna sem reivindicar nem chamar `preventDefault()`, e o paste nativo continua como antes |
 
-Objetos parecidos com `File` sem `slice()`/`size` não conseguem ler só o cabeçalho e caem para o caminho original de leitura completa. A CI roda a suíte completa no Node 20, 22 e 24, além de um job de smoke com `bench/bench.mjs --quick`; a suíte tem atualmente 102 testes aprovados, cobrindo DIBs sem cabeçalho, BMP de 1/4/8/16/24/32 bits, RLE4/RLE8, BITFIELDS, cabeçalhos core do OS/2, detecção de TIFF/HEIC/AVIF, aliases de MIME, BMP declarado como PNG, o limite de 8 arquivos, o repasse de não-imagens, as quatro rotas de fallback acima, além do contrato de registro e do comportamento da página de configurações. Diferenças de plataforma por formato e dependências de codec do navegador estão em [suporte a formatos](docs/formats.md).
+Objetos parecidos com `File` sem `slice()`/`size` não conseguem ler só o cabeçalho e caem para o caminho original de leitura completa. A CI roda a suíte completa no Node 20, 22 e 24, além de um job de smoke com `bench/bench.mjs --quick`. Os testes cobrem DIBs sem cabeçalho, BMP de 1/4/8/16/24/32 bits, RLE4/RLE8, BITFIELDS, cabeçalhos core do OS/2, decodificação de TIFF básico, detecção de TIFF/HEIC/AVIF, aliases de MIME, BMP declarado como PNG, o limite de 8 arquivos, o repasse de não-imagens, as quatro rotas de fallback acima, além do contrato de registro e do comportamento da página de configurações. Diferenças de plataforma por formato e dependências de codec do navegador estão em [suporte a formatos](docs/formats.md).
 
 ## Segurança e privacidade
 

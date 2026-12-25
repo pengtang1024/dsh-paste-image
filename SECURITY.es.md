@@ -4,8 +4,8 @@
 
 | Versión            | ¿Es compatible?                   |
 | ------------------ | --------------------------------- |
-| 0.6.x              | Sí: línea de lanzamiento actual   |
-| 0.5.x y anteriores | No: actualice a la última versión |
+| 0.8.x              | Sí: línea de lanzamiento actual   |
+| 0.7.x y anteriores | No: actualice a la última versión |
 
 El complemento aún no ha publicado la versión 1.0, por lo que las correcciones de seguridad se publicarán en una nueva versión de parche de la versión menor actual, y no se trasladarán (backport) a líneas de versión anteriores.
 

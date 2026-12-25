@@ -4,8 +4,8 @@
 
 | Version         | Unterstützt                                        |
 | --------------- | -------------------------------------------------- |
-| 0.6.x           | Ja — aktuelle Release-Linie                        |
-| 0.5.x und älter | Nein — bitte auf die neueste Version aktualisieren |
+| 0.8.x           | Ja — aktuelle Release-Linie                        |
+| 0.7.x und älter | Nein — bitte auf die neueste Version aktualisieren |
 
 Das Plugin hat noch keine Version 1.0 veröffentlicht; Sicherheitskorrekturen werden daher mit einer neuen Patch-Version der aktuellen Minor-Version veröffentlicht und nicht auf ältere Versionslinien zurückportiert.
 

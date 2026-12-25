@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![npm](https://img.shields.io/npm/v/dsh-paste-image.svg)](https://www.npmjs.com/package/dsh-paste-image)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
-[![version](https://img.shields.io/badge/version-0.7.0-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.0-blue.svg)](CHANGELOG.md)
 
 [简体中文](docs/DETAIL.zh.md) · [English](docs/DETAIL.en.md) · [Español](docs/DETAIL.es.md) · [Français](docs/DETAIL.fr.md) · [Deutsch](docs/DETAIL.de.md) · [Русский](docs/DETAIL.ru.md) · [Português](docs/DETAIL.pt.md)
 
@@ -12,7 +12,7 @@ Paste or drop almost any image into DeepSeek Harness — even when the clipboard
 
 | Current version | Default output | Runtime dependencies | Node requirement |
 | --------------- | -------------- | -------------------- | ---------------- |
-| 0.7.0           | WebP           | None                 | ≥ 20             |
+| 0.8.0           | WebP           | None                 | ≥ 20             |
 
 > 📌 **In one sentence:** bytes beat labels — sniff the real format, re-encode it in a whitelisted format (WebP by default) inside the renderer, then hand it back to the native attachment channel.
 
@@ -34,9 +34,9 @@ The DSH desktop client (Electron/Chromium) accepts exactly four attachment types
 That whitelist breaks two things that happen all the time on Linux:
 
 - **Screenshots declared as XPM.** Some screenshot tools, notably on Ubuntu/Wayland, put the image on the clipboard with the type `image/xpm`. The pixels are fine; the label is not on the whitelist, so the paste is rejected.
-- **BMP bytes wearing a PNG label.** Some applications hand over a BMP (or TIFF) payload while declaring `image/png`. The declared type passes the whitelist check, the decoder later fails, and you get the same red error.
+- **BMP bytes wearing a PNG label.** Some applications hand over a BMP (or baseline TIFF) payload while declaring `image/png`. The declared type passes the whitelist check, the decoder later fails, and you get the same red error.
 
-`dsh-paste-image` handles both cases inside the renderer: it looks at the actual bytes, decodes what the clipboard really contains, re-encodes it in the selected output format (WebP by default), and hands the result back to the normal attachment channel.
+`dsh-paste-image` handles both cases inside the renderer: it looks at the actual bytes, decodes what the clipboard really contains (XPM, BMP/DIB, SVG and baseline TIFF), re-encodes it in the selected output format (WebP by default), and hands the result back to the normal attachment channel.
 
 ## How it works
 
@@ -53,8 +53,8 @@ flowchart LR
 
 1. **Capture.** `install()` registers `paste` and `drop` listeners on `document` in the capture phase, so the plugin sees the event before the composer does.
 2. **Sniff.** `handle()` reads the `File` objects from `clipboardData` or `dataTransfer`, and `sniff()` identifies the real format from magic bytes — not from the declared MIME type.
-3. **Re-encode.** `normalize()` lets native files through untouched. Everything else is decoded (dedicated XPM, BMP/DIB and SVG paths, the browser's own codec for the rest), drawn onto a canvas capped at 4096 px on the longest side, and exported in the selected output format (WebP by default); the extension follows the actual encoded MIME (`.png`/`.jpg`/`.webp`).
-4. **Reroute.** `handle()` dispatches a synthetic `drop` event carrying the new `File` at `[data-composer-card]`, which is the same path a real drag-and-drop takes. A `__dshPasteImageRerouted` marker stops the plugin from intercepting its own event.
+3. **Re-encode.** `normalize()` lets native files through untouched. Everything else is decoded (dedicated XPM, BMP/DIB and SVG paths, TIFF first through the browser with a `decodeTiff()` fallback, the browser's own codec for the rest), drawn onto a canvas capped at 4096 px on the longest side, and exported in the selected output format (WebP by default); the extension follows the actual encoded MIME (`.png`/`.jpg`/`.webp`).
+4. **Reroute.** `handle()` dispatches a synthetic `drop` event carrying the new `File` on the appropriate composer card (the event target's card > the focused card > the first card that is neither `[inert]` nor `[hidden]`; it lets go when there is none), which is the same path a real drag-and-drop takes. A `__dshPasteImageRerouted` marker stops the plugin from intercepting its own event.
 
 All of this is client-side. There is no host process, no clipboard polling and no network request.
 
@@ -62,19 +62,19 @@ All of this is client-side. There is no host process, no clipboard polling and n
 
 This table is the short version. The [format support reference](docs/en/formats.md) explains the decision pipeline, the full BMP variant grid, and what is intentionally out of scope.
 
-| Format                       | Typical declared type | What happens                                                                                                                          |
-| ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| PNG                          | `image/png`           | Passed through unchanged                                                                                                              |
-| JPEG / JFIF                  | `image/jpeg`          | Passed through unchanged                                                                                                              |
-| WebP                         | `image/webp`          | Passed through unchanged                                                                                                              |
-| GIF                          | `image/gif`           | Passed through unchanged                                                                                                              |
-| XPM (XPM3 text)              | `image/xpm`           | Decoded by `decodeXpm()`, re-encoded in the selected output format (WebP by default)                                                  |
-| BMP / DIB                    | `image/bmp`           | Browser decode first, `decodeBmp()` fallback: 1/4/8/16/24/32-bit, RLE4/RLE8, BITFIELDS, OS/2 headers and headerless DIBs              |
-| SVG                          | `image/svg+xml`       | Rasterised through an `<img>` element, re-encoded in the selected output format (WebP by default)                                     |
-| ICO / CUR                    | `image/x-icon`        | Browser decode first, then falls back to the largest PNG-compressed entry                                                             |
-| TIFF                         | `image/tiff`          | Detected by magic bytes; decoded only if the browser ships a TIFF codec (Chromium does not), otherwise the original is passed through |
-| AVIF                         | `image/avif`          | Decoded by Chromium, re-encoded in the selected output format (WebP by default)                                                       |
-| HEIC / HEIF, other `image/*` | `image/...`           | Detected by magic bytes; decoded only when the browser has the codec (Chromium does not decode HEIC), otherwise passed through        |
+| Format                       | Typical declared type | What happens                                                                                                                                                                         |
+| ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PNG                          | `image/png`           | Passed through unchanged                                                                                                                                                             |
+| JPEG / JFIF                  | `image/jpeg`          | Passed through unchanged                                                                                                                                                             |
+| WebP                         | `image/webp`          | Passed through unchanged                                                                                                                                                             |
+| GIF                          | `image/gif`           | Passed through unchanged                                                                                                                                                             |
+| XPM (XPM3 text)              | `image/xpm`           | Decoded by `decodeXpm()`, re-encoded in the selected output format (WebP by default)                                                                                                 |
+| BMP / DIB                    | `image/bmp`           | Browser decode first, `decodeBmp()` fallback: 1/4/8/16/24/32-bit, RLE4/RLE8, BITFIELDS, OS/2 headers and headerless DIBs                                                             |
+| SVG                          | `image/svg+xml`       | Rasterised through an `<img>` element, re-encoded in the selected output format (WebP by default)                                                                                    |
+| ICO / CUR                    | `image/x-icon`        | Browser decode first, then falls back to the largest PNG-compressed entry                                                                                                            |
+| TIFF                         | `image/tiff`          | Browser decode first, `decodeTiff()` fallback: baseline TIFF (II/MM, first IFD, strips, uncompressed / PackBits / LZW, 8-bit grey / RGB / palette); other variants keep the original |
+| AVIF                         | `image/avif`          | Decoded by Chromium, re-encoded in the selected output format (WebP by default)                                                                                                      |
+| HEIC / HEIF, other `image/*` | `image/...`           | Detected by magic bytes; decoded only when the browser has the codec (Chromium does not decode HEIC), otherwise passed through                                                       |
 
 Pass-through only happens when the magic bytes match one of the four native types **and** the declared type agrees. A file whose bytes are JPEG but which claims `image/png` is re-encoded in the selected output format (WebP by default), so the declared type can no longer lie. A native file with no declared type at all is re-wrapped with the sniffed type instead of being re-encoded, and common alias spellings (`image/jpg`, `image/x-png`, `image/x-bmp`, `image/x-xpixmap`, `image/svg+xml`, …) count as agreement.
 
@@ -114,7 +114,7 @@ npm test
 npm run check
 ```
 
-`npm test` runs the Node test suite: magic-byte sniffing, candidate detection, every BMP variant, the conversion of BMP bytes declared as PNG, headerless DIBs, native pass-through, the settings page and its runtime settings, and the display metadata shipped for each language. `npm run check` syntax-checks `client.js` and `lib/index.js`.
+`npm test` runs the Node test suite: magic-byte sniffing, candidate detection, every BMP variant, baseline TIFF decoding, the conversion of BMP bytes declared as PNG, headerless DIBs, native pass-through, the settings page and its runtime settings, and the display metadata shipped for each language. `npm run check` syntax-checks `client.js` and `lib/index.js`.
 
 Then check the real flow:
 
@@ -123,7 +123,7 @@ Then check the real flow:
 3. The attachment appears. Open DevTools (`Ctrl+Shift+I`) → Console, switch the level to **Verbose**, and look for a line like:
 
 ```text
-[dsh-paste-image] image/xpm -> image/png 1440x900
+[dsh-paste-image] image/xpm -> image/webp 1440x900
 ```
 
 If conversion fails, the plugin keeps the original file and logs `keep original (...)` instead.
@@ -168,7 +168,8 @@ Settings live only in this browser, under the `localStorage` key `dsh-paste-imag
 
 - **XPM:** XPM3 text format only. The parser reads the `c` colour key; other keys such as `m`, `g` and `s` are ignored. Colours are resolved by the browser's CSS parser, so palette names that are not valid CSS colours, such as the multi-word `light gray`, fall back to opaque black.
 - **BMP:** 1/4/8/16/24/32-bit, `BI_RGB`, `BI_RLE8`, `BI_RLE4`, `BI_BITFIELDS` and `BI_ALPHABITFIELDS`, with core, extended, V4/V5 or OS/2 headers — plus headerless DIBs. 2-bit and 64-bit-per-pixel variants are not supported. For 32-bit files without a declared alpha mask, an all-zero alpha channel is treated as opaque instead of producing a fully transparent PNG.
-- **Other codecs:** SVG is rasterised in-house; ICO/CUR fall back to PNG-compressed entries; AVIF relies on the browser decoder. TIFF and HEIC are detected but Chromium ships no codec for them, so the original is passed through and the host rejects it as before. No third-party decoder is bundled.
+- **TIFF:** the built-in `decodeTiff()` decodes baseline TIFF only: II/MM byte order, first IFD only, strips (no tiles), uncompressed / PackBits / LZW, 8-bit grey (WhiteIsZero / BlackIsZero) / RGB / palette, SamplesPerPixel 1 or 3, PlanarConfiguration=1 and Orientation=1/default. 16-bit, CMYK, tiles, alpha/4-sample and other compression, orientation or sample counts are rejected and the original is kept (the host rejects it as before).
+- **Other codecs:** SVG is rasterised in-house; ICO/CUR fall back to PNG-compressed entries; AVIF relies on the browser decoder. HEIC is detected but Chromium ships no codec for it, so the original is passed through and the host rejects it as before. No third-party decoder is bundled.
 - **Size:** converted images are scaled down to at most 4096 px on the longest side by default; adjust it under [Configuration](#configuration). Native files passed through untouched are not resized.
 - **File count:** one paste or drop may contain at most 8 files by default; adjust it under [Configuration](#configuration). Larger batches are left entirely to the native path.
 - **Flattening:** a converted image becomes a single still frame (WebP by default). Animation, EXIF metadata and embedded colour profiles are not preserved.
@@ -193,14 +194,14 @@ The optimisation stays inside the synchronous renderer code: no new worker, no n
 
 The plugin targets the renderer APIs modern Chromium/Electron provides: `File`/`Blob`, `TextDecoder`, `createImageBitmap`, `canvas.toBlob`, `DataTransfer`/`DragEvent`, and `addEventListener` with a `signal`. On that baseline four cases degrade explicitly, so a missing API never disables the plugin outright or swallows a native event:
 
-| Missing capability           | Fallback                                                                                                                               |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `AbortController`            | `install()` registers listeners without a `signal`, and the disposer removes them with `removeEventListener`                           |
-| `canvas.toBlob`              | `encodeCanvas()` falls back to `toDataURL()` plus base64→`Blob` decoding                                                               |
-| `DataTransfer` / `DragEvent` | `handle()` returns before claiming the event or calling `preventDefault()`, so the browser's native paste/drop path is untouched       |
-| `[data-composer-card]`       | `handle()` returns as soon as the target is absent: it does not claim, does not call `preventDefault()`, and native paste stays intact |
+| Missing capability           | Fallback                                                                                                                                                                                           |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AbortController`            | `install()` registers listeners without a `signal`, and the disposer removes them with `removeEventListener`                                                                                       |
+| `canvas.toBlob`              | `encodeCanvas()` falls back to `toDataURL()` plus base64→`Blob` decoding                                                                                                                           |
+| `DataTransfer` / `DragEvent` | `handle()` returns before claiming the event or calling `preventDefault()`, so the browser's native paste/drop path is untouched                                                                   |
+| `[data-composer-card]`       | `handle()` picks the event target's card > the focused card > the first available card; when there is none it returns without claiming or calling `preventDefault()`, so native paste stays intact |
 
-File-like objects without `slice()`/`size` cannot read just a header and fall back to the original full-read path. CI runs the full suite on Node 20, 22 and 24 plus a `bench/bench.mjs --quick` smoke job; there are currently 102 tests covering headerless DIBs, 1/4/8/16/24/32-bit BMP, RLE4/RLE8, BITFIELDS, OS/2 core headers, TIFF/HEIC/AVIF sniffing, MIME aliases, BMP bytes declared as PNG, the 8-file limit, non-image pass-through, the four fallbacks above, and the settings page's registration contract and behaviour. Per-format platform differences and browser codec dependencies are in [format support](docs/en/formats.md).
+File-like objects without `slice()`/`size` cannot read just a header and fall back to the original full-read path. CI runs the full suite on Node 20, 22 and 24 plus a `bench/bench.mjs --quick` smoke job. The tests cover headerless DIBs, 1/4/8/16/24/32-bit BMP, RLE4/RLE8, BITFIELDS, OS/2 core headers, baseline TIFF decoding, TIFF/HEIC/AVIF sniffing, MIME aliases, BMP bytes declared as PNG, the 8-file limit, non-image pass-through, the four fallbacks above, and the settings page's registration contract and behaviour. Per-format platform differences and browser codec dependencies are in [format support](docs/en/formats.md).
 
 ## Security and privacy
 

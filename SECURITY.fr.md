@@ -4,8 +4,8 @@
 
 | Version              | Prise en charge                             |
 | -------------------- | ------------------------------------------- |
-| 0.6.x                | Oui — ligne de publication actuelle         |
-| 0.5.x et antérieures | Non — veuillez passer à la dernière version |
+| 0.8.x                | Oui — ligne de publication actuelle         |
+| 0.7.x et antérieures | Non — veuillez passer à la dernière version |
 
 Le plugin n'a pas encore publié de version 1.0 ; les correctifs de sécurité sont donc publiés dans une nouvelle version corrective de la branche mineure actuelle, et non rétroportés vers des lignes de versions antérieures.
 

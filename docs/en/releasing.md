@@ -16,7 +16,7 @@ A format addition is always a minor bump: users pin the plugin by version and wa
 
 ## Pre-flight
 
-Run all of this from a clean checkout of `master` (the test suite has 102 cases and must pass in full):
+Run all of this from a clean checkout of `master` (CI runs the full test suite, which must pass in full):
 
 ```bash
 git switch master
@@ -28,6 +28,8 @@ npm run format:check            # CI runs the same thing
 ```
 
 > 🚦 **CI gate:** also confirm the GitHub Actions run for the newest `master` commit is green — even if everything passes locally, a red CI run blocks the release.
+
+- **DSH compatibility check.** Before widening the `engines.dsh` upper bound or adding a release to `dsh.compatibility.dshReleases`, install the plugin on that exact DSH version, run it and verify a paste (ideally also drop and the settings page). The current `engines.dsh` upper bound is `<0.4.0-0`, so DSH 0.4 will be blocked the day it ships; do not widen it to 0.4.x until that verification has been done.
 
 ## Cut the release
 

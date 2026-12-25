@@ -1,6 +1,6 @@
 # 工作原理
 
-本文自上而下带读 `client.js`。行号引用都指向当前文件；文末的代码地图是一份快速索引。
+本文按事件生命周期自上而下带读 `client.js`，用函数名指路；文末的代码地图是一份快速索引。
 
 > 🔍 **导航提示：** 13 个小节按事件生命周期排列；需要按函数定位时直接跳到[代码地图](#代码地图)。
 
@@ -23,6 +23,7 @@ paste / drop (capture phase)
         | SVG                 -> loadSvg() + <img> rasterisation
         | BMP / DIB           -> createImageBitmap(), fallback decodeBmp()
         |                        (embedded JPEG/PNG payloads are unwrapped first)
+        | TIFF                -> createImageBitmap(), fallback decodeTiff()
         | ICO / CUR           -> createImageBitmap(), fallback to the largest PNG entry
         | everything else     -> createImageBitmap()
         v
@@ -55,7 +56,7 @@ flowchart LR
 
 ## 1. 捕获阶段
 
-[`install()`](../client.js#L917-L950) 在 `document` 上挂两个监听器：
+`install()` 在 `document` 上挂两个监听器：
 
 ```js
 document.addEventListener(
@@ -78,20 +79,20 @@ document.addEventListener(
 
 ## 2. 前置校验与分发
 
-[`handle()`](../client.js#L871-L915) 是分发器。它在以下几种情况下提前退出：
+`handle()` 是分发器。它在以下几种情况下提前退出：
 
-- 总开关关闭（`settings.enabled === false`，[第 873 行](../client.js#L873)）：直接返回；监听器不会卸载，改回开启后立即恢复。
-- 已设置 `event[REROUTED]`（[第 136 行](../client.js#L136)）；一旦设置，插件立即返回。没有这个标志，插件自己的捕获监听器会再次看到自己派发的合成事件，从而递归。
-- 这一批文件数为零，或多于 `settings.maxFiles` 个（默认 8，[`handle()` 第 880 行](../client.js#L880)；配置页可调到 1–8）。这个检查发生在 `preventDefault()` _之前_，所以一次九个图片的批次会整体交给原生路径，而不会被部分转换。
-- 没有任何文件是图片候选（[`isImageCandidate()`](../client.js#L832-L837)）：声明类型必须以 `image/` 开头，或者文件名以 [`IMAGE_EXT`](../client.js#L26) 中的某个扩展名结尾。纯文本粘贴永远不匹配，因此永远不会被处理。
-- `DataTransfer`/`DragEvent` 构造器缺失（[`canReroute()`](../client.js#L847-L849)）：插件无法把文件回投给输入框，于是直接放手，浏览器原生 paste/drop 路径继续运行，不会出现事件被吞掉却没人接管的情况。
-- 找不到真正的输入框卡片（[`composer()`](../client.js#L841-L843) 返回 `null`）：同样直接返回，不 claim、不 `preventDefault()`，浏览器原生粘贴/拖放保持原样。
+- 总开关关闭（`settings.enabled === false`）：直接返回；监听器不会卸载，改回开启后立即恢复。
+- 已设置 `event[REROUTED]`；一旦设置，插件立即返回。没有这个标志，插件自己的捕获监听器会再次看到自己派发的合成事件，从而递归。
+- 这一批文件数为零，或多于 `settings.maxFiles` 个（默认 8；配置页可调到 1–8）。这个检查发生在 `preventDefault()` _之前_，所以一次九个图片的批次会整体交给原生路径，而不会被部分转换。
+- 没有任何文件是图片候选（`isImageCandidate()`）：声明类型必须以 `image/` 开头，或者文件名以 `IMAGE_EXT` 中的某个扩展名结尾。纯文本粘贴永远不匹配，因此永远不会被处理。
+- `DataTransfer`/`DragEvent` 构造器缺失（`canReroute()`）：插件无法把文件回投给输入框，于是直接放手，浏览器原生 paste/drop 路径继续运行，不会出现事件被吞掉却没人接管的情况。
+- 找不到可用的输入框卡片（`composer()` 返回 `null`：没有 `[data-composer-card]`，或现有卡片都处于 `[inert]`/`[hidden]` 状态）：同样直接返回，不 claim、不 `preventDefault()`，浏览器原生粘贴/拖放保持原样。
 
 每个候选文件都在各自的 `try/catch` 里转换；失败时保留原文件（见[第 11 节](#11-失败处理与日志)）。
 
 ## 3. 魔数检测
 
-[`sniff()`](../client.js#L188-L222) 读取文件开头的若干字节，返回一个类似 MIME 的字符串；无法识别格式时返回 `null`：
+`sniff()` 读取文件开头的若干字节，返回一个类似 MIME 的字符串；无法识别格式时返回 `null`：
 
 | 签名                                                | 结果           |
 | --------------------------------------------------- | -------------- |
@@ -108,13 +109,13 @@ document.addEventListener(
 | `00 00 01 00`（图标）或 `00 00 02 00`（光标）       | `image/x-icon` |
 | 开头为 `<`，且前 1 KiB 内含 `<svg`                  | `image/svg`    |
 
-无文件头的 DIB 那一行，就是 Windows 代码里看到的 `CF_DIB` 形态：一个裸的 `BITMAPINFOHEADER`（或 OS/2 core header），前面没有 14 字节的 `BITMAPFILEHEADER`。[`dibHeaderSize()`](../client.js#L159-L179) 会先用 `BMP_HEADERS` 校验头长度，再校验宽高的符号和位深，通过之后才放行，所以碰巧以 `0x28` 开头的随机二进制文件不会被判定为图片。
+无文件头的 DIB 那一行，就是 Windows 代码里看到的 `CF_DIB` 形态：一个裸的 `BITMAPINFOHEADER`（或 OS/2 core header），前面没有 14 字节的 `BITMAPFILEHEADER`。`dibHeaderSize()` 会先用 `BMP_HEADERS` 校验头长度，再校验宽高的符号和位深，通过之后才放行，所以碰巧以 `0x28` 开头的随机二进制文件不会被判定为图片。
 
-这些辅助函数刻意做得很小：[`ascii()`](../client.js#L144-L148) 把一段字节转成字符串供文本签名使用，[`unit32()`](../client.js#L150-L152) 为 DIB 探测按小端读取 `uint32`，其余的则是直接比较。
+这些辅助函数刻意做得很小：`ascii()` 把一段字节转成字符串供文本签名使用，`unit32()` 为 DIB 探测按小端读取 `uint32`，其余的则是直接比较。
 
 ## 4. 原样透传规则
 
-[`normalize()`](../client.js#L788-L828) 是做出判断的地方。它先只读文件头，再决定要不要碰整个文件：
+`normalize()` 是做出判断的地方。它先只读文件头，再决定要不要碰整个文件：
 
 ```js
 var declared = aliasMime((file.type || '').toLowerCase())
@@ -146,39 +147,40 @@ if (kind && NATIVE_SET.has(kind)) {
 }
 ```
 
-[`readHead()`](../client.js#L781-L786) 通过 `file.slice(0, HEAD_PROBE)` 只取前 `HEAD_PROBE = 1024` 字节（[第 135 行](../client.js#L135)）。声明类型与嗅探结果一致的原生文件在这一步就直接返回 `null`，整个文件不会进内存——20 MiB PNG 直通因此从约 3.8–3.9 ms/op、每次全量读取 20,971,520 字节，降到约 0.0038–0.0063 ms/op、全量读取 0 字节。只有两种情况会继续调用 `file.arrayBuffer()` 读全量：声明类型为空、需要把字节重新包成带嗅探类型的 `File`；或者嗅探结果不是原生格式、必须解码转码。文件本身不足 1 KiB 时，读到的头就是整个文件，后续直接复用；缺少 `slice()`/`size` 的类 `File` 对象会得到 `null`，退回全量读取。
+`readHead()` 通过 `file.slice(0, HEAD_PROBE)` 只取前 `HEAD_PROBE = 1024` 字节。声明类型与嗅探结果一致的原生文件在这一步就直接返回 `null`，整个文件不会进内存——20 MiB PNG 直通因此从约 3.8–3.9 ms/op、每次全量读取 20,971,520 字节，降到约 0.0038–0.0063 ms/op、全量读取 0 字节。只有两种情况会继续调用 `file.arrayBuffer()` 读全量：声明类型为空、需要把字节重新包成带嗅探类型的 `File`；或者嗅探结果不是原生格式、必须解码转码。文件本身不足 1 KiB 时，读到的头就是整个文件，后续直接复用；缺少 `slice()`/`size` 的类 `File` 对象会得到 `null`，退回全量读取。
 
 返回 `null` 表示「不转换」；`handle()` 会保留原始的 `File`。这正是真实截图能保持完全相同的字节、元数据与动画的原因：当声明与嗅探结果一致时，PNG、JPEG、WebP 和 GIF 从不会被重新编码。
 
 0.2.0 里有两处新细节：
 
-- **MIME 别名。** [`aliasMime()`](../client.js#L154-L156) 把应用实际发出的各种拼写映射到规范类型——`image/jpg`、`image/pjpeg`、`image/x-png`、`image/x-bmp`、`image/x-ms-bmp`、`image/vnd.microsoft.icon`、`image/x-xpixmap`、`image/xpm`、`image/svg+xml`。没有它，一个完好的 `image/jpg` JPEG 会被白白解码再重新编码。
+- **MIME 别名。** `aliasMime()` 把应用实际发出的各种拼写映射到规范类型——`image/jpg`、`image/pjpeg`、`image/x-png`、`image/x-bmp`、`image/x-ms-bmp`、`image/vnd.microsoft.icon`、`image/x-xpixmap`、`image/xpm`、`image/svg+xml`。没有它，一个完好的 `image/jpg` JPEG 会被白白解码再重新编码。
 - **缺失声明。** `type` 为空的 `File` 过去会被原样透传，然后被宿主拒绝，因为白名单跟着标签走。现在会把字节重新包进一个带嗅探类型的 `File`，从而在不重新编码的情况下被接受。
 
 这里的声明类型只有否决权。字节是 JPEG 却声称 `image/png` 的文件通不过 `declared === kind` 检查，于是会被转换成所选输出格式（默认 WebP）。同理，声明为 PNG 的 BMP 也会被转换，因为宿主的白名单和宿主的解码器都跟着标签走。
 
-发生转换时会重建文件名：扩展名随实际编码类型替换（默认 `.png`），因此 `shot.xpm` 变成 `shot.png`，而 `wechat.png`（实际装着 BMP 字节）仍是 `wechat.png`。被重标类型的原生文件则保留自己的扩展名（JPEG 是 `.jpg`，以及 `.webp`、`.gif`）。
+发生转换时会重建文件名：扩展名随实际编码类型替换（默认 `.webp`），因此 `shot.xpm` 变成 `shot.webp`，而 `wechat.png`（实际装着 BMP 字节）仍是 `wechat.png`。被重标类型的原生文件则保留自己的扩展名（JPEG 是 `.jpg`，以及 `.webp`、`.gif`）。
 
 ## 5. 解码
 
-[`toCanvas()`](../client.js#L743-L772) 选择解码路径：
+`toCanvas()` 选择解码路径：
 
-- `image/xpm` 直接交给 [`decodeXpm()`](../client.js#L269-L315)，因为没有浏览器解码 XPM。
-- `image/svg` 交给 [`loadSvg()`](../client.js#L607-L630)，它通过 `<img>` 元素加载标记，并把固有尺寸绘制到 canvas 上。Chromium 没有为 SVG blob 实现 `createImageBitmap()`，所以这是每个 Chromium 构建都能用的唯一路径。
+- `image/xpm` 直接交给 `decodeXpm()`，因为没有浏览器解码 XPM。
+- `image/svg` 交给 `loadSvg()`，它通过 `<img>` 元素加载标记，并把固有尺寸绘制到 canvas 上。Chromium 没有为 SVG blob 实现 `createImageBitmap()`，所以这是每个 Chromium 构建都能用的唯一路径。
 - 其余全部交给 `createImageBitmap(new Blob([bytes], { type }))`，其中 `type` 在已知时是嗅探出的格式，否则是声明类型（别名映射之后），再否则是 `application/octet-stream`。使用嗅探出的格式正是标错类型的 BMP 能正确解码的原因：blob 会按字节被重新标注类型。
-- 如果 `createImageBitmap` 拒绝，且嗅探格式是 BMP，插件会先检查有没有**内嵌**的 JPEG 或 PNG 数据（压缩方式 `BI_JPEG`/`BI_PNG`）并解码它；如果没有，就运行 [`decodeBmp()`](../client.js#L478-L577) 作为回退。
-- 如果 `createImageBitmap` 拒绝，且嗅探格式是 `image/x-icon`，[`icoPngEntry()`](../client.js#L632-L654) 会从图标目录里挑出最大的 PNG 压缩条目并解码它。仅含 DIB 的图标仍然不支持。
+- 如果 `createImageBitmap` 拒绝，且嗅探格式是 BMP，插件会先检查有没有**内嵌**的 JPEG 或 PNG 数据（压缩方式 `BI_JPEG`/`BI_PNG`）并解码它；如果没有，就运行 `decodeBmp()` 作为回退。
+- 如果 `createImageBitmap` 拒绝，且嗅探格式是 `image/tiff`，插件会运行 `decodeTiff()` 作为回退：只解基线 TIFF（II/MM 字节序、首个 IFD、strip、未压缩 / PackBits / LZW、8 位灰度 / RGB / 调色板、SamplesPerPixel 1 或 3、PlanarConfiguration=1、Orientation=1/缺省）；16 位、CMYK、tile、alpha 等超出基线的变体会抛 `tiff: ...`，由 `handle()` 捕获后保留原文件。
+- 如果 `createImageBitmap` 拒绝，且嗅探格式是 `image/x-icon`，`icoPngEntry()` 会从图标目录里挑出最大的 PNG 压缩条目并解码它。仅含 DIB 的图标仍然不支持。
 - 其它任何解码错误都会被重新抛出。`handle()` 捕获它，保留原文件并记录原因。
 
-[`canvasOf()`](../client.js#L658-L667) 随后规范化尺寸：`scale = min(1, settings.maxSide / max(width, height))`，其中 `settings.maxSide` 默认 4096（[第 36 行](../client.js#L36)，可调范围 512–8192），宽高取整且不小于 1，然后把源图绘制到缩放后的 canvas 上。小图不缩放，直接通过。
+`canvasOf()` 随后规范化尺寸：`scale = min(1, settings.maxSide / max(width, height))`，其中 `settings.maxSide` 默认 4096（可调范围 512–8192），宽高取整且不小于 1，然后把源图绘制到缩放后的 canvas 上。小图不缩放，直接通过。
 
 ## 6. XPM 解码器
 
-XPM 是 C 源码文本，所以 [`decodeXpm()`](../client.js#L269-L315) 先用 [`xpmStrings()`](../client.js#L226-L234) 提取每个双引号字符串，并对引号、反斜杠、换行和制表符做反转义。开头的 UTF-8 BOM 会先被剥掉。
+XPM 是 C 源码文本，所以 `decodeXpm()` 先用 `xpmStrings()` 提取每个双引号字符串，并对引号、反斜杠、换行和制表符做反转义。开头的 UTF-8 BOM 会先被剥掉。
 
 第一个字符串是头部：`width height ncolors chars-per-pixel`。宽、高和颜色数都必须为正；省略时 `chars-per-pixel` 默认为 1。像素数超过 `MAX_PIXELS` 的头部会在分配任何缓冲区之前被拒绝。
 
-接下来的 `ncolors` 个字符串是调色板。每一行以像素键开头（前 `chars-per-pixel` 个字符）；其余部分被扫描以寻找 `c` 颜色说明。提取器接受一个或两个以空白分隔的 token，这足以覆盖 `#RRGGBB` 和带空格的名称。[`resolveColor()`](../client.js#L249-L267) 随后用 1×1 canvas 解析该值：把字符串赋给 `fillStyle`，再通过 `getImageData()` 读回像素，因此它接受的正好是浏览器 CSS 颜色解析器所接受的内容——`#rgb`、`#rgba`、`#rrggbb`、`#rrggbbaa` 以及单词形式的 CSS 颜色名。不是 CSS 颜色的调色板名，例如两个词的 `light gray`，会被 `fillStyle` 拒绝并变成不透明黑色。字面量 `None` 变成完全透明；其它被拒绝的值会让 `resolveColor()` 返回 `null`，该调色板条目同样回退为不透明黑色。
+接下来的 `ncolors` 个字符串是调色板。每一行以像素键开头（前 `chars-per-pixel` 个字符）；其余部分被扫描以寻找 `c` 颜色说明。提取器接受一个或两个以空白分隔的 token，这足以覆盖 `#RRGGBB` 和带空格的名称。`resolveColor()` 随后用 1×1 canvas 解析该值：把字符串赋给 `fillStyle`，再通过 `getImageData()` 读回像素，因此它接受的正好是浏览器 CSS 颜色解析器所接受的内容——`#rgb`、`#rgba`、`#rrggbb`、`#rrggbbaa` 以及单词形式的 CSS 颜色名。不是 CSS 颜色的调色板名，例如两个词的 `light gray`，会被 `fillStyle` 拒绝并变成不透明黑色。字面量 `None` 变成完全透明；其它被拒绝的值会让 `resolveColor()` 返回 `null`，该调色板条目同样回退为不透明黑色。
 
 像素行从 `strings[1 + ncolors]` 开始。每行被切成 `chars-per-pixel` 个块，在调色板里查找，然后写入 `ImageData` 缓冲区。未知的键或过短的行会产生透明像素。
 
@@ -186,7 +188,7 @@ XPM 是 C 源码文本，所以 [`decodeXpm()`](../client.js#L269-L315) 先用 [
 
 ## 7. BMP / DIB 解码器
 
-BMP 是一个家族而不是一种格式，所以 0.2.0 把工作拆成两部分：[`parseBmp()`](../client.js#L319-L376) 校验头部并计算布局，[`decodeBmp()`](../client.js#L478-L577) 把像素转换成 RGBA。
+BMP 是一个家族而不是一种格式，所以 0.2.0 把工作拆成两部分：`parseBmp()` 校验头部并计算布局，`decodeBmp()` 把像素转换成 RGBA。
 
 `parseBmp()` 接受：
 
@@ -199,12 +201,12 @@ BMP 是一个家族而不是一种格式，所以 0.2.0 把工作拆成两部分
 
 `decodeBmp()` 随后转换：
 
-- **索引位深**（`1/4/8`）：调色板由 [`bmpPalette()`](../client.js#L393-L406) 读取，core header 用 3 字节条目，否则用 4 字节 `RGBQUAD` 条目；alpha 字节仅在非零时使用，因为多数调色板 BMP 把它留成 `0`。
-- **16 位**：每个通道用 [`maskValue()`](../client.js#L387-L391) 提取并缩放到 0–255。
+- **索引位深**（`1/4/8`）：调色板由 `bmpPalette()` 读取，core header 用 3 字节条目，否则用 4 字节 `RGBQUAD` 条目；alpha 字节仅在非零时使用，因为多数调色板 BMP 把它留成 `0`。
+- **16 位**：每个通道用 `maskValue()` 提取并缩放到 0–255。
 - **24 位**：BGR 通道，采用标准的 `floor((bpp * width + 31) / 32) * 4` 行跨度。
 - **32 位**：`BI_RGB` 复制 `BGRA`；下面的 alpha 启发式规则适用。带掩码的 32 位使用 `r/g/b` 掩码，以及文件声明了 alpha 掩码时的 alpha 掩码。
-- **RLE4 / RLE8**：[`decodeRleBmp()`](../client.js#L416-L476) 遍历操作码流——编码行程、带字填充的绝对模式、`delta`、行结束和位图结束——并通过 [`putIndexed()`](../client.js#L408-L414) 写出，使用与未压缩路径相同的自下而上映射。
-- **内嵌数据**（`BI_JPEG`/`BI_PNG`）：[`bmpEmbedded()`](../client.js#L579-L593) 提取数据并交给浏览器解码。
+- **RLE4 / RLE8**：`decodeRleBmp()` 遍历操作码流——编码行程、带字填充的绝对模式、`delta`、行结束和位图结束——并通过 `putIndexed()` 写出，使用与未压缩路径相同的自下而上映射。
+- **内嵌数据**（`BI_JPEG`/`BI_PNG`）：`bmpEmbedded()` 提取数据并交给浏览器解码。
 
 两道防护避免畸形文件把渲染进程拖垮：总像素超过 `MAX_PIXELS = 64 Mi pixels` 的图片会在分配内存之前被拒绝，并且每次读行都会在触碰字节之前检查文件长度。
 
@@ -212,19 +214,19 @@ BMP 是一个家族而不是一种格式，所以 0.2.0 把工作拆成两部分
 
 ## 8. SVG 与图标回退
 
-[`loadSvg()`](../client.js#L607-L630) 把 blob 按 UTF-8 解码，包进一个 object URL，然后等待 `Image` 加载完成。[`svgSize()`](../client.js#L597-L605) 提供固有尺寸——优先 `<svg width="…" height="…">`，其次 `viewBox`，最后兜底 `300×150`——这样只带 `viewBox` 的 SVG 不会塌成浏览器的默认盒子。object URL 在成功和失败两条路径上都会被撤销。
+`loadSvg()` 把 blob 按 UTF-8 解码，包进一个 object URL，然后等待 `Image` 加载完成。`svgSize()` 提供固有尺寸——优先 `<svg width="…" height="…">`，其次 `viewBox`，最后兜底 `300×150`——这样只带 `viewBox` 的 SVG 不会塌成浏览器的默认盒子。object URL 在成功和失败两条路径上都会被撤销。
 
-[`icoPngEntry()`](../client.js#L632-L654) 读取图标目录，筛选出负载嗅探为 PNG 的条目，保留声明面积最大的那个。光标（`type = 2`）和仅含 DIB 的图标返回 `null`；随后原始错误被重新抛出，文件被原样透传。
+`icoPngEntry()` 读取图标目录，筛选出负载嗅探为 PNG 的条目，保留声明面积最大的那个。光标（`type = 2`）和仅含 DIB 的图标返回 `null`；随后原始错误被重新抛出，文件被原样透传。
 
 ## 9. 尺寸钳制与图片编码
 
-[`canvasOf()`](../client.js#L658-L667) 接受一个可选的显式尺寸，因为 `ImageBitmap` 暴露 `width`/`height`，而 `HTMLImageElement` 暴露 `naturalWidth`/`naturalHeight`。其余部分与之前的钳制相同。
+`canvasOf()` 接受一个可选的显式尺寸，因为 `ImageBitmap` 暴露 `width`/`height`，而 `HTMLImageElement` 暴露 `naturalWidth`/`naturalHeight`。其余部分与之前的钳制相同。
 
-[`encodeCanvas()`](../client.js#L706-L722) 是统一编码入口：把 `canvas.toBlob()` 包进 Promise，PNG 只传两个参数，JPEG/WebP 才带 `settings.quality`；没有 `toBlob` 时 [`dataUrlBlob()`](../client.js#L694-L702) 用同一个 MIME 和质量调 `toDataURL()`，再把 base64 解码成 `Blob`。实际编码类型由 [`encodedMime()`](../client.js#L738-L741) 读取 `blob.type` 决定，JPEG 白底与回退规则见[第 13 节](#13-设置与配置页)。
+`encodeCanvas()` 是统一编码入口：把 `canvas.toBlob()` 包进 Promise，PNG 只传两个参数，JPEG/WebP 才带 `settings.quality`；没有 `toBlob` 时 `dataUrlBlob()` 用同一个 MIME 和质量调 `toDataURL()`，再把 base64 解码成 `Blob`。实际编码类型由 `encodedMime()` 读取 `blob.type` 决定，JPEG 白底与回退规则见[第 13 节](#13-设置与配置页)。
 
 ## 10. 重路由
 
-[`reroute()`](../client.js#L851-L859) 搭建回到输入框的桥：
+`reroute()` 搭建回到输入框的桥：
 
 ```js
 var dt = new DataTransfer()
@@ -236,14 +238,16 @@ Object.defineProperty(event, REROUTED, { value: true })
 target.dispatchEvent(event)
 ```
 
-[`composer()`](../client.js#L841-L843) 只认真正的合成器卡片：`document.querySelector('[data-composer-card]')` 拿不到就返回 `null`，`handle()` 随即放手，绝不把合成 drop 派发到 `document.body`。派发一个真正的 `drop` 事件意味着插件不需要了解任何私有的输入框 API：它复用与手动拖放相同的附件路径。`REROUTED` 属性被定义为不可枚举，因此不会泄漏到任何检查该事件的地方。
+`composer()` 按顺序挑一张真正的合成器卡片：事件目标所在的卡片 > 当前焦点所在的卡片 > 第一张不在 `[inert]`/`[hidden]` 里的卡片；一张都没有就返回 `null`，`handle()` 随即放手，绝不把合成 drop 派发到 `document.body`。派发一个真正的 `drop` 事件意味着插件不需要了解任何私有的输入框 API：它复用与手动拖放相同的附件路径。`REROUTED` 属性被定义为不可枚举，因此不会泄漏到任何检查该事件的地方。
+
+`handle()` 在 `reroute()` 之后还会调用 `replayText()`：如果这次粘贴的 `clipboardData` 同时带有非空 `text/plain`，并且原始 `event.target` 是可派发、仍然连接的元素，插件会构造一个只含该文本的合成 `paste` 事件（带同样的 `REROUTED` 标记；优先 `ClipboardEvent`，缺失或构造失败时退回 `Event` 并定义 `clipboardData`）派发给原目标，让宿主编辑器继续插入文字。拖放不重放文本，重放失败只记一行 debug，不影响已经完成的图片重投。
 
 ## 11. 失败处理与日志
 
-转换按文件在 `try/catch` 内运行（[`handle()`，第 871–915 行](../client.js#L871-L915)）。成功时插件记录：
+转换按文件在 `try/catch` 内运行（`handle()`）。成功时插件记录：
 
 ```text
-[dsh-paste-image] image/xpm -> image/png 1440x900
+[dsh-paste-image] image/xpm -> image/webp 1440x900
 [dsh-paste-image] (no type) -> image/png
 ```
 
@@ -311,13 +315,13 @@ window.__ModuleLoader__.load({
 
 三个消费点各管一段：
 
-- [`canvasOf()`](../client.js#L658-L667) 用 `settings.maxSide` 计算缩放比例，只影响转码后的图片。
-- [`normalize()`](../client.js#L788-L828) 读到文件头、嗅探出格式后立即用 `conversionAllowed(kind)` 判定；被关掉的格式返回 `null`，原文件原样交给合成器，连整份字节都不再读取。BMP 冒充 PNG 是否转码也走同一判断，所以关掉 BMP 转换后它同样原样放行。需要转码时，它按 `settings.outputFormat` 与 `settings.quality` 选择输出编码。
-- [`handle()`](../client.js#L871-L915) 先看 `settings.enabled`，关掉时直接返回；再用 `settings.maxFiles` 决定是否整批交给原生路径；日志由 `settings.logConversions` 控制。
+- `canvasOf()` 用 `settings.maxSide` 计算缩放比例，只影响转码后的图片。
+- `normalize()` 读到文件头、嗅探出格式后立即用 `conversionAllowed(kind)` 判定；被关掉的格式返回 `null`，原文件原样交给合成器，连整份字节都不再读取。BMP 冒充 PNG 是否转码也走同一判断，所以关掉 BMP 转换后它同样原样放行。需要转码时，它按 `settings.outputFormat` 与 `settings.quality` 选择输出编码。
+- `handle()` 先看 `settings.enabled`，关掉时直接返回；再用 `settings.maxFiles` 决定是否整批交给原生路径；日志由 `settings.logConversions` 控制。
 
-输出编码由 `OUTPUT_FORMATS`（[`client.js:8-12`](../client.js#L8-L12)）定义：`png` → `image/png`（无损，不传质量参数），`jpeg` → `image/jpeg`，`webp` → `image/webp`。JPEG 没有 alpha 通道，所以 `normalize()` 先经 [`flattenOnWhite()`](../client.js#L725-L734) 把画布合成到不透明白底上，透明像素不会变黑；PNG 无损，WebP 保留透明度。随后 [`encodeCanvas()`](../client.js#L706-L722) 调 `canvas.toBlob(callback, mime)`——PNG 只用两个参数，JPEG/WebP 第三个参数传 `quality`；没有 `toBlob` 时 [`dataUrlBlob()`](../client.js#L694-L702) 以相同的 MIME 和质量走 `toDataURL()` 并解码 base64。
+输出编码由 `OUTPUT_FORMATS` 定义：`png` → `image/png`（无损，不传质量参数），`jpeg` → `image/jpeg`，`webp` → `image/webp`。JPEG 没有 alpha 通道，所以 `normalize()` 先经 `flattenOnWhite()` 把画布合成到不透明白底上，透明像素不会变黑；PNG 无损，WebP 保留透明度。随后 `encodeCanvas()` 调 `canvas.toBlob(callback, mime)`——PNG 只用两个参数，JPEG/WebP 第三个参数传 `quality`；没有 `toBlob` 时 `dataUrlBlob()` 以相同的 MIME 和质量走 `toDataURL()` 并解码 base64。
 
-最终类型以浏览器实际编码结果为准：[`encodedMime()`](../client.js#L738-L741) 读取 `blob.type`（经 MIME 别名映射），只接受 PNG/JPEG/WebP，识别不了就回退 `image/png`；文件名扩展名同样按实际 MIME 取。因此浏览器不支持所选编码器时，得到的是一个标签与字节一致的图片；以实际 `blob.type` 为准，无法识别时回退 PNG，而不是伪装成 JPEG/WebP 的 PNG 数据。
+最终类型以浏览器实际编码结果为准：`encodedMime()` 读取 `blob.type`（经 MIME 别名映射），只接受 PNG/JPEG/WebP，识别不了就回退 `image/png`；文件名扩展名同样按实际 MIME 取。因此浏览器不支持所选编码器时，得到的是一个标签与字节一致的图片；以实际 `blob.type` 为准，无法识别时回退 PNG，而不是伪装成 JPEG/WebP 的 PNG 数据。
 
 配置页注册在模块加载器的 factory 里：`slots.inject('settings.section', ...)` 注册设置侧栏主入口，`slots.inject('plugins.row.config', ...)` 保留插件页行配置入口，`NS = 'dsh-paste-image:settings'`。`Page` 在 `view === 'summary'` 时返回一行摘要（含启用状态、输出格式与质量），否则渲染表单：头部是标题、实时摘要与主开关；「输出格式与质量」分组里是 PNG / JPEG / WebP 分段选择、随选择切换的建议文案和 0.1–1 质量滑杆（选 PNG 时收起滑杆、改显示无损说明）；「数量与上限」分组里是 2 个数字输入（文件数 1–8、长边 512–8192，旁边标注可调范围，失焦或回车提交）；「高级设置」默认收起，有高级项偏离默认时自动展开并显示「已自定义」标记，展开后是 4 个格式转换复选框、日志复选框和长说明；底部是状态文案与「恢复默认」按钮（第一次点击进入待确认，第二次才写回默认值）。所有控件即改即存，在 `onChange` / 点击时直接调用 `applySettings()`，不再有草稿与保存按钮；`ctx.locale.register()` 注册七语字典，样式通过页面内 `<style>` 注入、全部使用 `--dsw-alias-*` 变量。Node 测试没有 `window`，factory 不会执行，因此 `require('react')` 只出现在 factory 内部，不影响顶层加载。
 
@@ -325,36 +329,38 @@ window.__ModuleLoader__.load({
 
 ## 代码地图
 
-| 关注点               | 函数 / 入口             | 位置                                     |
-| -------------------- | ----------------------- | ---------------------------------------- |
-| 格式签名             | `sniff()`               | [client.js:188](../client.js#L188-L222)  |
-| DIB 头部探测         | `dibHeaderSize()`       | [client.js:159](../client.js#L159-L179)  |
-| SVG 头部探测         | `looksLikeSvg()`        | [client.js:181](../client.js#L181-L186)  |
-| 字节转字符串辅助函数 | `ascii()`               | [client.js:144](../client.js#L144-L148)  |
-| MIME 别名表          | `aliasMime()`           | [client.js:154](../client.js#L154-L156)  |
-| XPM 字符串提取       | `xpmStrings()`          | [client.js:226](../client.js#L226-L234)  |
-| CSS 颜色解析         | `resolveColor()`        | [client.js:249](../client.js#L249-L267)  |
-| XPM 解码             | `decodeXpm()`           | [client.js:269](../client.js#L269-L315)  |
-| BMP 头部解析         | `parseBmp()`            | [client.js:319](../client.js#L319-L376)  |
-| 位掩码通道           | `maskChannel()`         | [client.js:378](../client.js#L378-L385)  |
-| 调色板加载           | `bmpPalette()`          | [client.js:393](../client.js#L393-L406)  |
-| RLE4 / RLE8 解码     | `decodeRleBmp()`        | [client.js:416](../client.js#L416-L476)  |
-| BMP 像素解码         | `decodeBmp()`           | [client.js:478](../client.js#L478-L577)  |
-| 内嵌 JPEG/PNG 数据   | `bmpEmbedded()`         | [client.js:579](../client.js#L579-L593)  |
-| SVG 尺寸 / 光栅化    | `loadSvg()`             | [client.js:607](../client.js#L607-L630)  |
-| 图标内的 PNG 条目    | `icoPngEntry()`         | [client.js:632](../client.js#L632-L654)  |
-| 尺寸钳制             | `canvasOf()`            | [client.js:658](../client.js#L658-L667)  |
-| 输出编码             | `encodeCanvas()`        | [client.js:706](../client.js#L706-L722)  |
-| JPEG 白底            | `flattenOnWhite()`      | [client.js:725](../client.js#L725-L734)  |
-| 实际编码类型         | `encodedMime()`         | [client.js:738](../client.js#L738-L741)  |
-| 解码路由             | `toCanvas()`            | [client.js:743](../client.js#L743-L772)  |
-| 透传 / 转换          | `normalize()`           | [client.js:788](../client.js#L788-L828)  |
-| 候选判定             | `isImageCandidate()`    | [client.js:832](../client.js#L832-L837)  |
-| 输入框目标           | `composer()`            | [client.js:841](../client.js#L841-L843)  |
-| 合成 drop            | `reroute()`             | [client.js:851](../client.js#L851-L859)  |
-| 前置校验与分发       | `handle()`              | [client.js:871](../client.js#L871-L915)  |
-| 事件监听器           | `install()`             | [client.js:917](../client.js#L917-L950)  |
-| 模块入口             | `__ModuleLoader__.load` | [client.js:964](../client.js#L964-L1346) |
+| 关注点               | 函数 / 入口             | 所在小节              |
+| -------------------- | ----------------------- | --------------------- |
+| 格式签名             | `sniff()`               | 3. 魔数检测           |
+| DIB 头部探测         | `dibHeaderSize()`       | 3. 魔数检测           |
+| SVG 头部探测         | `looksLikeSvg()`        | 3. 魔数检测           |
+| 字节转字符串辅助函数 | `ascii()`               | 3. 魔数检测           |
+| MIME 别名表          | `aliasMime()`           | 4. 原样透传规则       |
+| XPM 字符串提取       | `xpmStrings()`          | 6. XPM 解码器         |
+| CSS 颜色解析         | `resolveColor()`        | 6. XPM 解码器         |
+| XPM 解码             | `decodeXpm()`           | 6. XPM 解码器         |
+| BMP 头部解析         | `parseBmp()`            | 7. BMP / DIB 解码器   |
+| 位掩码通道           | `maskChannel()`         | 7. BMP / DIB 解码器   |
+| 调色板加载           | `bmpPalette()`          | 7. BMP / DIB 解码器   |
+| RLE4 / RLE8 解码     | `decodeRleBmp()`        | 7. BMP / DIB 解码器   |
+| BMP 像素解码         | `decodeBmp()`           | 7. BMP / DIB 解码器   |
+| 内嵌 JPEG/PNG 数据   | `bmpEmbedded()`         | 7. BMP / DIB 解码器   |
+| TIFF 基线解码        | `decodeTiff()`          | 5. 解码               |
+| SVG 尺寸 / 光栅化    | `loadSvg()`             | 8. SVG 与图标回退     |
+| 图标内的 PNG 条目    | `icoPngEntry()`         | 8. SVG 与图标回退     |
+| 尺寸钳制             | `canvasOf()`            | 9. 尺寸钳制与图片编码 |
+| 输出编码             | `encodeCanvas()`        | 9. 尺寸钳制与图片编码 |
+| JPEG 白底            | `flattenOnWhite()`      | 13. 设置与配置页      |
+| 实际编码类型         | `encodedMime()`         | 13. 设置与配置页      |
+| 解码路由             | `toCanvas()`            | 5. 解码               |
+| 透传 / 转换          | `normalize()`           | 4. 原样透传规则       |
+| 候选判定             | `isImageCandidate()`    | 2. 前置校验与分发     |
+| 输入框目标           | `composer()`            | 10. 重路由            |
+| 合成 drop            | `reroute()`             | 10. 重路由            |
+| 文字重放             | `replayText()`          | 10. 重路由            |
+| 前置校验与分发       | `handle()`              | 2. 前置校验与分发     |
+| 事件监听器           | `install()`             | 1. 捕获阶段           |
+| 模块入口             | `__ModuleLoader__.load` | 12. 模块注册          |
 
 ## 设计说明
 
@@ -363,4 +369,4 @@ window.__ModuleLoader__.load({
 - **以 WebP 作为默认输出。** 它保留透明且体积较小，每个 Chromium 构建都能通过 `canvas.toBlob` 编码它；需要无损可选 PNG，浏览器不支持所选编码器时回退 PNG。
 - **用合成 drop 而不是私有 API。** 复用原生 drop 路径，使插件在不触碰 `[data-composer-card]` 的输入框改动下仍然兼容。
 - **无宿主进程。** 粘贴是 UI 事件。一个渲染进程监听器就够了；宿主侧的剪贴板守护进程只会多出一个进程、权限和轮询，毫无收益。
-- **无第三方解码器。** TIFF 和 HEIC 只检测不解码：内置一个编解码器要么让模块加载器注入的单个脚本膨胀，要么给一个本来完全离线的插件增加运行时拉取。BMP、XPM 和 SVG 覆盖了这个插件为之而写的格式，其余交给浏览器继续覆盖。
+- **无第三方解码器。** HEIC 只检测不解码：内置一个 HEVC 编解码器要么让模块加载器注入的单个脚本膨胀，要么给一个本来完全离线的插件增加运行时拉取。TIFF 由内置的基线 `decodeTiff()` 兜底（浏览器解码失败后回退），超出基线的变体保留原文件；BMP、XPM、SVG 和基线 TIFF 覆盖了这个插件为之而写的格式，其余交给浏览器继续覆盖。

@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![npm](https://img.shields.io/npm/v/dsh-paste-image.svg)](https://www.npmjs.com/package/dsh-paste-image)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
-[![version](https://img.shields.io/badge/version-0.7.0-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.0-blue.svg)](CHANGELOG.md)
 
 [简体中文](docs/DETAIL.zh.md) · [English](docs/DETAIL.en.md) · [Español](docs/DETAIL.es.md) · [Français](docs/DETAIL.fr.md) · [Deutsch](docs/DETAIL.de.md) · [Русский](docs/DETAIL.ru.md) · [Português](docs/DETAIL.pt.md)
 
@@ -12,7 +12,7 @@ Collez ou déposez presque n'importe quelle image dans DeepSeek Harness — mêm
 
 | Version actuelle | Sortie par défaut | Dépendance d'exécution | Prérequis Node |
 | ---------------- | ----------------- | ---------------------- | -------------- |
-| 0.7.0            | WebP              | Aucune                 | ≥ 20           |
+| 0.8.0            | WebP              | Aucune                 | ≥ 20           |
 
 > 📌 **En bref :** les octets priment sur l'étiquette — détecter le format réel, transcoder dans le processus de rendu vers un format autorisé (WebP par défaut), puis renvoyer le résultat au canal de pièces jointes natif.
 
@@ -34,9 +34,9 @@ Le client de bureau DSH (Electron/Chromium) n'accepte que quatre types de pièce
 Cette liste blanche casse deux situations très courantes sous Linux :
 
 - **Des captures d'écran déclarées en XPM.** Certains outils de capture, notamment sous Ubuntu/Wayland, placent l'image dans le presse-papiers avec le type `image/xpm`. Les pixels sont corrects ; c'est l'étiquette qui n'est pas dans la liste blanche, et le collage est rejeté.
-- **Des octets BMP déguisés en PNG.** Certaines applications fournissent un contenu BMP (ou TIFF) tout en déclarant `image/png`. Le type déclaré passe le contrôle de la liste blanche, le décodeur échoue ensuite, et vous obtenez la même erreur rouge.
+- **Des octets BMP déguisés en PNG.** Certaines applications fournissent un contenu BMP (ou TIFF de base) tout en déclarant `image/png`. Le type déclaré passe le contrôle de la liste blanche, le décodeur échoue ensuite, et vous obtenez la même erreur rouge.
 
-`dsh-paste-image` traite les deux cas dans le processus de rendu : il examine les octets réels, décode ce que le presse-papiers contient vraiment, le réencode dans le format de sortie choisi (WebP par défaut), puis renvoie le résultat au canal de pièces jointes habituel.
+`dsh-paste-image` traite les deux cas dans le processus de rendu : il examine les octets réels, décode ce que le presse-papiers contient vraiment (XPM, BMP/DIB, SVG et TIFF de base), le réencode dans le format de sortie choisi (WebP par défaut), puis renvoie le résultat au canal de pièces jointes habituel.
 
 ## Fonctionnement
 
@@ -53,8 +53,8 @@ flowchart LR
 
 1. **Capture.** `install()` enregistre des écouteurs `paste` et `drop` sur `document` en phase de capture, de sorte que le plugin voie l'événement avant la zone de saisie.
 2. **Identification.** `handle()` lit les objets `File` depuis `clipboardData` ou `dataTransfer`, et `sniff()` identifie le format réel à partir des octets magiques — pas à partir du type MIME déclaré.
-3. **Réencodage.** `normalize()` laisse passer tels quels les fichiers natifs. Tout le reste est décodé (chemins dédiés pour XPM, BMP/DIB et SVG, codec du navigateur pour le reste), dessiné sur un canvas limité à 4096 px sur le côté le plus long, puis exporté dans le format de sortie choisi (WebP par défaut) ; l'extension suit le MIME réel (`.png`/`.jpg`/`.webp`).
-4. **Réaiguillage.** `handle()` émet un événement `drop` synthétique transportant le nouveau `File` sur `[data-composer-card]`, soit le même chemin qu'un véritable glisser-déposer. Un marqueur `__dshPasteImageRerouted` empêche le plugin d'intercepter son propre événement.
+3. **Réencodage.** `normalize()` laisse passer tels quels les fichiers natifs. Tout le reste est décodé (chemins dédiés pour XPM, BMP/DIB et SVG, TIFF d'abord via le navigateur avec repli sur `decodeTiff()`, codec du navigateur pour le reste), dessiné sur un canvas limité à 4096 px sur le côté le plus long, puis exporté dans le format de sortie choisi (WebP par défaut) ; l'extension suit le MIME réel (`.png`/`.jpg`/`.webp`).
+4. **Réaiguillage.** `handle()` émet un événement `drop` synthétique transportant le nouveau `File` sur la carte du compositeur appropriée (carte de la cible de l'événement > carte ayant le focus > première carte ni `[inert]` ni `[hidden]` ; s'il n'y en a aucune, il ne dépêche rien), soit le même chemin qu'un véritable glisser-déposer. Un marqueur `__dshPasteImageRerouted` empêche le plugin d'intercepter son propre événement.
 
 Tout cela se passe côté client. Il n'y a ni processus hôte, ni interrogation du presse-papiers, ni requête réseau.
 
@@ -62,19 +62,19 @@ Tout cela se passe côté client. Il n'y a ni processus hôte, ni interrogation 
 
 Ce tableau est la version courte. La [référence des formats pris en charge](docs/en/formats.md) détaille le pipeline de décision, la grille complète des variantes BMP et ce qui est volontairement hors périmètre.
 
-| Format                        | Type déclaré courant | Ce qui se passe                                                                                                                                                       |
-| ----------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PNG                           | `image/png`          | Transmis sans modification                                                                                                                                            |
-| JPEG / JFIF                   | `image/jpeg`         | Transmis sans modification                                                                                                                                            |
-| WebP                          | `image/webp`         | Transmis sans modification                                                                                                                                            |
-| GIF                           | `image/gif`          | Transmis sans modification                                                                                                                                            |
-| XPM (texte XPM3)              | `image/xpm`          | Décodé par `decodeXpm()`, réencodé dans le format de sortie choisi (WebP par défaut)                                                                                  |
-| BMP / DIB                     | `image/bmp`          | Décodage par le navigateur d'abord, repli sur `decodeBmp()` : 1/4/8/16/24/32 bits, RLE4/RLE8, BITFIELDS, en-têtes OS/2 et DIB sans en-tête                            |
-| SVG                           | `image/svg+xml`      | Rasterisé via un élément `<img>`, réencodé dans le format de sortie choisi (WebP par défaut)                                                                          |
-| ICO / CUR                     | `image/x-icon`       | Décodage par le navigateur d'abord, puis repli sur la plus grande entrée compressée en PNG                                                                            |
-| TIFF                          | `image/tiff`         | Détecté par ses octets magiques ; décodé uniquement si le navigateur embarque un codec TIFF (ce n'est pas le cas de Chromium), sinon l'original est transmis tel quel |
-| AVIF                          | `image/avif`         | Décodé par Chromium, réencodé dans le format de sortie choisi (WebP par défaut)                                                                                       |
-| HEIC / HEIF, autres `image/*` | `image/...`          | Détecté par ses octets magiques ; décodé uniquement si le navigateur dispose du codec (Chromium ne décode pas HEIC), sinon transmis tel quel                          |
+| Format                        | Type déclaré courant | Ce qui se passe                                                                                                                                                                                                                 |
+| ----------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PNG                           | `image/png`          | Transmis sans modification                                                                                                                                                                                                      |
+| JPEG / JFIF                   | `image/jpeg`         | Transmis sans modification                                                                                                                                                                                                      |
+| WebP                          | `image/webp`         | Transmis sans modification                                                                                                                                                                                                      |
+| GIF                           | `image/gif`          | Transmis sans modification                                                                                                                                                                                                      |
+| XPM (texte XPM3)              | `image/xpm`          | Décodé par `decodeXpm()`, réencodé dans le format de sortie choisi (WebP par défaut)                                                                                                                                            |
+| BMP / DIB                     | `image/bmp`          | Décodage par le navigateur d'abord, repli sur `decodeBmp()` : 1/4/8/16/24/32 bits, RLE4/RLE8, BITFIELDS, en-têtes OS/2 et DIB sans en-tête                                                                                      |
+| SVG                           | `image/svg+xml`      | Rasterisé via un élément `<img>`, réencodé dans le format de sortie choisi (WebP par défaut)                                                                                                                                    |
+| ICO / CUR                     | `image/x-icon`       | Décodage par le navigateur d'abord, puis repli sur la plus grande entrée compressée en PNG                                                                                                                                      |
+| TIFF                          | `image/tiff`         | Décodage par le navigateur d'abord, repli sur `decodeTiff()` : TIFF de base (II/MM, première IFD, strips, non compressé / PackBits / LZW, niveaux de gris / RVB / palette sur 8 bits) ; les autres variantes gardent l'original |
+| AVIF                          | `image/avif`         | Décodé par Chromium, réencodé dans le format de sortie choisi (WebP par défaut)                                                                                                                                                 |
+| HEIC / HEIF, autres `image/*` | `image/...`          | Détecté par ses octets magiques ; décodé uniquement si le navigateur dispose du codec (Chromium ne décode pas HEIC), sinon transmis tel quel                                                                                    |
 
 Le passage direct n'a lieu que si les octets magiques correspondent à l'un des quatre types natifs **et** que le type déclaré concorde. Un fichier dont les octets sont du JPEG mais qui se déclare `image/png` est réencodé dans le format de sortie choisi (WebP par défaut) : le type déclaré ne peut plus mentir. Un fichier natif sans aucun type déclaré est réenveloppé avec le type détecté au lieu d'être réencodé, et les graphies alias courantes (`image/jpg`, `image/x-png`, `image/x-bmp`, `image/x-xpixmap`, `image/svg+xml`, …) valent concordance.
 
@@ -114,7 +114,7 @@ npm test
 npm run check
 ```
 
-`npm test` exécute la suite de tests Node : détection par octets magiques, détection des candidats, toutes les variantes BMP, la conversion d'un BMP étiqueté PNG, les DIB sans en-tête, le passage direct des fichiers natifs, la page de configuration et ses réglages d'exécution, ainsi que les métadonnées d'affichage fournies pour chaque langue. `npm run check` vérifie la syntaxe de `client.js` et de `lib/index.js`.
+`npm test` exécute la suite de tests Node : détection par octets magiques, détection des candidats, toutes les variantes BMP, le décodage des TIFF de base, la conversion d'un BMP étiqueté PNG, les DIB sans en-tête, le passage direct des fichiers natifs, la page de configuration et ses réglages d'exécution, ainsi que les métadonnées d'affichage fournies pour chaque langue. `npm run check` vérifie la syntaxe de `client.js` et de `lib/index.js`.
 
 Vérifiez ensuite le flux réel :
 
@@ -123,7 +123,7 @@ Vérifiez ensuite le flux réel :
 3. La pièce jointe apparaît. Ouvrez les DevTools (`Ctrl+Shift+I`) → Console, passez le niveau sur **Verbose**, et cherchez une ligne du type :
 
 ```text
-[dsh-paste-image] image/xpm -> image/png 1440x900
+[dsh-paste-image] image/xpm -> image/webp 1440x900
 ```
 
 Si la conversion échoue, le plugin conserve le fichier d'origine et journalise `keep original (...)` à la place.
@@ -168,7 +168,8 @@ Les réglages ne sont conservés que dans le `localStorage` du navigateur couran
 
 - **XPM :** format texte XPM3 uniquement. Le parseur lit la clé de couleur `c` ; les autres clés comme `m`, `g` et `s` sont ignorées. Les couleurs sont résolues par le parseur CSS du navigateur : les noms de palette qui ne sont pas des couleurs CSS valides, comme le `light gray` en deux mots, retombent sur du noir opaque.
 - **BMP :** 1/4/8/16/24/32 bits, `BI_RGB`, `BI_RLE8`, `BI_RLE4`, `BI_BITFIELDS` et `BI_ALPHABITFIELDS`, avec en-têtes core, extended, V4/V5 ou OS/2 — plus les DIB sans en-tête. Les variantes 2 bits et 64 bits par pixel ne sont pas prises en charge. Pour les fichiers 32 bits sans masque alpha déclaré, un canal alpha entièrement nul est traité comme opaque au lieu de produire un PNG totalement transparent.
-- **Autres codecs :** le SVG est rastérisé en interne ; ICO/CUR retombent sur les entrées compressées en PNG ; AVIF s'appuie sur le décodeur du navigateur. TIFF et HEIC sont détectés, mais Chromium n'embarque aucun codec pour eux : l'original est transmis tel quel et l'hôte le rejette comme avant. Aucun décodeur tiers n'est embarqué.
+- **TIFF :** le `decodeTiff()` intégré ne décode que le TIFF de base : ordre d'octets II/MM, première IFD uniquement, strips (pas de tiles), non compressé / PackBits / LZW, niveaux de gris (WhiteIsZero / BlackIsZero) / RVB / palette sur 8 bits, SamplesPerPixel 1 ou 3, PlanarConfiguration=1 et Orientation=1/par défaut. Les variantes 16 bits, CMJN, tiles, alpha / 4 échantillons et toute autre compression, orientation ou nombre d'échantillons sont refusées et le fichier original est conservé (l'hôte le rejette comme avant).
+- **Autres codecs :** le SVG est rastérisé en interne ; ICO/CUR retombent sur les entrées compressées en PNG ; AVIF s'appuie sur le décodeur du navigateur. HEIC est détecté, mais Chromium n'embarque aucun codec pour lui : l'original est transmis tel quel et l'hôte le rejette comme avant. Aucun décodeur tiers n'est embarqué.
 - **Taille :** les images converties sont réduites par défaut à 4096 px au maximum sur le côté le plus long ; ajustable dans la [configuration](#configuration). Les fichiers natifs transmis tels quels ne sont pas redimensionnés.
 - **Nombre de fichiers :** un collage ou un dépôt peut contenir au plus 8 fichiers par défaut ; ajustable dans la [configuration](#configuration). Les lots plus importants sont entièrement laissés au chemin natif.
 - **Aplatissement :** une image convertie devient une seule image fixe (WebP par défaut). L'animation, les métadonnées EXIF et les profils de couleur intégrés ne sont pas conservés.
@@ -193,14 +194,14 @@ L'optimisation reste dans ce code synchrone du processus de rendu : aucun nouvea
 
 Le plugin vise les API du processus de rendu fournies par les navigateurs Chromium/Electron modernes : `File`/`Blob`, `TextDecoder`, `createImageBitmap`, `canvas.toBlob`, `DataTransfer`/`DragEvent`, et `addEventListener` avec un `signal`. Sur cette base, quatre capacités absentes font l'objet d'un repli explicite, pour qu'une API manquante ne désactive pas le plugin ni n'absorbe un événement natif :
 
-| Capacité manquante           | Comportement de repli                                                                                                                       |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AbortController`            | `install()` enregistre les écouteurs sans `signal` ; le disposer les retire précisément avec `removeEventListener`                          |
-| `canvas.toBlob`              | `encodeCanvas()` retombe sur `toDataURL()`, puis décode le base64 en `Blob`                                                                 |
-| `DataTransfer` / `DragEvent` | `handle()` retourne avant de réclamer l'événement ou d'appeler `preventDefault()` ; la voie native du navigateur reste intacte              |
-| `[data-composer-card]`       | `handle()` retourne dès que la cible est absente : il ne réclame rien, n'appelle pas `preventDefault()`, et le collage natif reste inchangé |
+| Capacité manquante           | Comportement de repli                                                                                                                                                                                                                    |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AbortController`            | `install()` enregistre les écouteurs sans `signal` ; le disposer les retire précisément avec `removeEventListener`                                                                                                                       |
+| `canvas.toBlob`              | `encodeCanvas()` retombe sur `toDataURL()`, puis décode le base64 en `Blob`                                                                                                                                                              |
+| `DataTransfer` / `DragEvent` | `handle()` retourne avant de réclamer l'événement ou d'appeler `preventDefault()` ; la voie native du navigateur reste intacte                                                                                                           |
+| `[data-composer-card]`       | `handle()` choisit la carte de la cible de l'événement > la carte ayant le focus > la première carte disponible ; s'il n'y en a aucune, il retourne sans rien réclamer ni appeler `preventDefault()`, et le collage natif reste inchangé |
 
-Les objets de type `File` dépourvus de `slice()`/`size` ne peuvent pas lire seulement l'en-tête et retombent sur la lecture intégrale d'origine. La CI exécute la suite complète sur Node 20, 22 et 24, avec en plus un job de fumée `bench/bench.mjs --quick` ; on compte actuellement 102 tests couvrant les DIB sans en-tête, les BMP 1/4/8/16/24/32 bits, RLE4/RLE8, BITFIELDS, les en-têtes OS/2 core, la détection TIFF/HEIC/AVIF, les alias MIME, le BMP déguisé en PNG, la limite de 8 fichiers, la transmission des fichiers non-image, les quatre replis ci-dessus, ainsi que le contrat d'enregistrement et le comportement de la page de configuration. Les différences de plateforme par format et les dépendances aux codecs du navigateur figurent dans la [prise en charge des formats](docs/en/formats.md).
+Les objets de type `File` dépourvus de `slice()`/`size` ne peuvent pas lire seulement l'en-tête et retombent sur la lecture intégrale d'origine. La CI exécute la suite complète sur Node 20, 22 et 24, avec en plus un job de fumée `bench/bench.mjs --quick`. Les tests couvrent les DIB sans en-tête, les BMP 1/4/8/16/24/32 bits, RLE4/RLE8, BITFIELDS, les en-têtes OS/2 core, le décodage des TIFF de base, la détection TIFF/HEIC/AVIF, les alias MIME, le BMP déguisé en PNG, la limite de 8 fichiers, la transmission des fichiers non-image, les quatre replis ci-dessus, ainsi que le contrat d'enregistrement et le comportement de la page de configuration. Les différences de plateforme par format et les dépendances aux codecs du navigateur figurent dans la [prise en charge des formats](docs/en/formats.md).
 
 ## Sécurité et confidentialité
 

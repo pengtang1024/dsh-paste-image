@@ -4,8 +4,8 @@
 
 | Versão             | É suportada                               |
 | ------------------ | ----------------------------------------- |
-| 0.6.x              | Sim — linha de lançamento atual           |
-| 0.5.x e anteriores | Não — atualize para a versão mais recente |
+| 0.8.x              | Sim — linha de lançamento atual           |
+| 0.7.x e anteriores | Não — atualize para a versão mais recente |
 
 O plugin ainda não lançou a versão 1.0; portanto, as correções de segurança são publicadas em uma nova versão de patch da versão minor atual, e não são portadas para linhas de versão mais antigas.
 
