@@ -6,10 +6,24 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
+### 新增
+
+- 支持基线 TIFF：嗅探出 `image/tiff` 后优先交给浏览器解码，失败回退内置 `decodeTiff()`（II/MM 字节序、首个 IFD、strip、未压缩 / PackBits / LZW、8 位灰度 / RGB / 调色板）；16 位、CMYK、tile、带 alpha、其它压缩 / 方向 / 取样数一律保留原文件，宿主照旧拒绝。新增 `tests/tiff.test.mjs`。
+- 新增零依赖真实浏览器冒烟 `tests/browser/smoke.mjs`（CDP 驱动本机 Edge/Chrome headless），在真实 canvas 与事件桥上验证格式转换、长边缩放、多 composer 与混合粘贴；CI 新增 `browser` 作业。
+
 ### 变更
 
 - 设置页继续优化：所有控件即改即存，移除保存按钮与草稿状态；输出格式改为 PNG / JPEG / WebP 分段选择，选 PNG 时隐藏质量滑杆并改显示无损说明；高级设置存在非默认项时自动展开并标记「已自定义」；恢复默认改为二次确认（4 秒内再点一次生效）；数字输入在失焦或回车时提交并规范化。
 - 设置页样式改为页面内作用域样式表（`.dsh-pi-*`），只使用 DSH 令牌，补齐键盘焦点环、悬停、减少动效与自定义开关/复选框；七语字典同步更新（新增 `resetConfirm` / `customized` / `lossless` / `pngLossless`，移除保存与草稿文案），README、DETAIL 与 how-it-works 文档同步为新行为。
+- 多会话 / 分屏下，粘贴与拖放的投递目标改为「事件目标所在 composer 卡片 > 当前焦点所在卡片 > 第一张可用卡片」，不再固定投给第一张；找不到卡片时维持不拦截的原生路径。
+- 文档纠偏：troubleshooting、how-it-works、formats、releasing、七语 README 与七语 SECURITY 支持版本表同步到当前实现（设置页即改即存、基线 TIFF、DSH 兼容性检查），去掉失效的行号链接与硬编码测试数。
+- `package.json` 与七语 `locale` 描述补上 TIFF。
+
+### 修复
+
+- 混合剪贴板：粘贴内容同时包含图片与 `text/plain` 时，重投图片后把文本单独重放给原编辑器，不再丢掉文字；拖放路径不变。
 
 ## [0.7.0] - 2026-12-23
 

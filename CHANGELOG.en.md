@@ -6,10 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
+### Added
+
+- Baseline TIFF support: after sniffing `image/tiff`, the renderer tries the browser decoder first and falls back to the built-in `decodeTiff()` (II/MM byte order, first IFD, strips, uncompressed / PackBits / LZW, 8-bit grayscale / RGB / palette); 16-bit, CMYK, tiled, alpha and other compression / orientation / sample variants keep the original file, which the host still rejects. Adds `tests/tiff.test.mjs`.
+- A zero-dependency real-browser smoke test, `tests/browser/smoke.mjs` (drives a local Edge/Chrome headless over CDP), verifies conversion, long-edge scaling, multiple composers and mixed pastes against real canvas and event APIs; CI gains a `browser` job.
+
 ### Changed
 
 - Settings page follow-up: every control now saves and applies immediately — the Save button and draft state are gone; output format is a PNG / JPEG / WebP segmented control, PNG hides the quality slider and shows a lossless note, Advanced opens automatically with a “Customized” badge when any advanced option differs from its default, Restore defaults asks for a second click within four seconds, and number inputs commit and normalise on blur or Enter.
 - Settings page styling now ships as a scoped inline stylesheet (`.dsh-pi-*`) that uses DSH tokens only, adding keyboard focus rings, hover states, reduced-motion support and custom switch/checkbox rendering; all seven dictionaries were updated (added `resetConfirm`, `customized`, `lossless`, `pngLossless`; removed Save/draft strings), and the README, DETAIL and how-it-works docs follow the new behaviour.
+- In multi-session / split layouts, paste and drop now target the composer card containing the event target, else the focused card, else the first available card, instead of always the first card; when no card is found, the native path stays untouched.
+- Documentation corrected: troubleshooting, how-it-works, formats, releasing, the seven READMEs and the seven SECURITY supported-version tables now match the current behaviour (immediate-apply settings, baseline TIFF, DSH compatibility check); stale line-number links and hard-coded test counts are gone.
+- `package.json` and the seven `locale` descriptions now mention TIFF.
+
+### Fixed
+
+- Mixed clipboards: when a paste carries both images and `text/plain`, the text is replayed to the original editor after the images are rerouted, so it is no longer dropped; drag and drop is unchanged.
 
 ## [0.7.0] - 2026-12-23
 
