@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Coller n'importe quelle image",
-    "description": "Collez ou déposez une image dont le type déclaré est XPM, BMP ou DIB, SVG, ICO, ou tout simplement erroné : le processus de rendu identifie les octets réels et la réencode en PNG, JPEG ou WebP (WebP par défaut) avant que la liste blanche des pièces jointes ne la voie. Les PNG, JPEG, WebP et GIF natifs passent tels quels. Le nombre de fichiers et la limite du grand côté sont configurables (8 fichiers et 4096 px par défaut). HEIC et TIFF sont reconnus mais non décodés, car le plugin ne fournit aucun décodeur pour eux.",
+    "description": "Collez ou déposez une image dont le type déclaré est XPM, BMP ou DIB, SVG, ICO, ou tout simplement erroné : le processus de rendu identifie les octets réels et la réencode en PNG, JPEG ou WebP (WebP par défaut) avant que la liste blanche des pièces jointes ne la voie. Les PNG, JPEG, WebP et GIF natifs passent tels quels. Le nombre de fichiers et la limite du grand côté sont configurables (8 fichiers et 4096 px par défaut). HEIC est reconnu mais non décodé ; les TIFF de base (niveaux de gris 8 bits, RVB, palette ; non compressés, LZW, PackBits) sont décodés et réencodés.",
     "detail": "docs/DETAIL.fr.md"
   }
 }

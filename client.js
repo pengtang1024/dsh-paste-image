@@ -620,6 +620,315 @@
     return kind === 'image/png' || kind === 'image/jpeg' ? { type: kind, data: payload } : null
   }
 
+  // ---------- TIFF ----------
+
+  // 只解基线 TIFF 的首个 IFD：条带存储、无压缩/LZW/PackBits、8 位灰度/RGB/调色板。
+  // 16 位、CMYK/YCbCr、tile、带 alpha、非 1 方向等变体一律抛错，由调用方保留原文件。
+  var TIFF_TYPE_SIZES = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8 }
+
+  function tiffEntryValues(view, bytes, entry, little) {
+    var size = TIFF_TYPE_SIZES[entry.type]
+    if (!size) throw new Error('tiff: unsupported field type ' + entry.type)
+    if (!entry.count) throw new Error('tiff: empty field')
+    var total = entry.count * size
+    var base = entry.at + 8
+    if (total > 4) {
+      base = view.getUint32(base, little)
+      if (base + total > bytes.length) throw new Error('tiff: field out of bounds')
+    }
+    var out = new Array(entry.count)
+    for (var i = 0; i < entry.count; i++) {
+      var at = base + i * size
+      if (entry.type === 1 || entry.type === 2) out[i] = bytes[at]
+      else if (entry.type === 3) out[i] = view.getUint16(at, little)
+      else if (entry.type === 4) out[i] = view.getUint32(at, little)
+      else out[i] = [view.getUint32(at, little), view.getUint32(at + 4, little)]
+    }
+    return out
+  }
+
+  function tiffScalar(view, bytes, entries, tag, little, fallback) {
+    var entry = entries[tag]
+    if (!entry) {
+      if (typeof fallback === 'number') return fallback
+      throw new Error('tiff: missing tag ' + tag)
+    }
+    var values = tiffEntryValues(view, bytes, entry, little)
+    if (values.length !== 1 || typeof values[0] !== 'number') throw new Error('tiff: bad tag ' + tag)
+    return values[0]
+  }
+
+  function tiffArray(view, bytes, entries, tag, little, fallback) {
+    var entry = entries[tag]
+    if (!entry) {
+      if (fallback) return fallback
+      throw new Error('tiff: missing tag ' + tag)
+    }
+    var values = tiffEntryValues(view, bytes, entry, little)
+    for (var i = 0; i < values.length; i++) {
+      if (typeof values[i] !== 'number') throw new Error('tiff: bad tag ' + tag)
+    }
+    return values
+  }
+
+  function tiffIfd(view, bytes, little) {
+    if (view.getUint16(2, little) !== 42) throw new Error('tiff: bad magic')
+    var offset = view.getUint32(4, little)
+    if (offset < 8 || offset + 2 > bytes.length) throw new Error('tiff: bad ifd offset')
+    var count = view.getUint16(offset, little)
+    if (offset + 2 + count * 12 + 4 > bytes.length) throw new Error('tiff: truncated ifd')
+    var entries = {}
+    for (var i = 0; i < count; i++) {
+      var at = offset + 2 + i * 12
+      entries[view.getUint16(at, little)] = {
+        type: view.getUint16(at + 2, little),
+        count: view.getUint32(at + 4, little),
+        at: at,
+      }
+    }
+    return entries
+  }
+
+  // TIFF LZW：MSB 优先，clear=256、EOI=257，表从 258 起；early change 在
+  // nextCode 达到当前位宽上限前一位（(1<<bits)-1）时升宽，与编码端保持同步。
+  function tiffLzwDecode(input, expected) {
+    var out = new Uint8Array(expected)
+    var prefix = new Int32Array(4096)
+    var suffix = new Uint8Array(4096)
+    var stack = new Uint8Array(4096)
+    var i
+    for (i = 0; i < 256; i++) {
+      prefix[i] = -1
+      suffix[i] = i
+    }
+    var nextCode = 258
+    var bits = 9
+    var oldCode = -1
+    var bitBuf = 0
+    var bitCount = 0
+    var pos = 0
+    var outPos = 0
+
+    function readCode() {
+      while (bitCount < bits) {
+        if (pos >= input.length) return -1
+        bitBuf = ((bitBuf << 8) | input[pos++]) & 0xffffff
+        bitCount += 8
+      }
+      bitCount -= bits
+      return (bitBuf >> bitCount) & ((1 << bits) - 1)
+    }
+
+    function firstByte(code) {
+      if (code < 0 || code >= nextCode) throw new Error('tiff: bad lzw code')
+      while (prefix[code] >= 0) code = prefix[code]
+      return suffix[code]
+    }
+
+    function emitString(code) {
+      var len = 0
+      var c = code
+      while (c >= 0) {
+        if (len >= 4096) throw new Error('tiff: bad lzw chain')
+        stack[len++] = suffix[c]
+        c = prefix[c]
+      }
+      if (outPos + len > expected) throw new Error('tiff: lzw overflow')
+      for (var k = len - 1; k >= 0; k--) out[outPos++] = stack[k]
+    }
+
+    function addEntry(prefixCode, byte) {
+      if (nextCode >= 4096) return
+      prefix[nextCode] = prefixCode
+      suffix[nextCode] = byte
+      nextCode += 1
+      if (bits < 12 && nextCode === (1 << bits) - 1) bits += 1
+    }
+
+    while (true) {
+      var code = readCode()
+      if (code < 0) break
+      if (code === 256) {
+        nextCode = 258
+        bits = 9
+        oldCode = -1
+        continue
+      }
+      if (code === 257) break
+      if (oldCode < 0) {
+        if (code > 255) throw new Error('tiff: bad lzw code')
+        if (outPos >= expected) throw new Error('tiff: lzw overflow')
+        out[outPos++] = code
+        oldCode = code
+        continue
+      }
+      if (code < nextCode) {
+        var first = firstByte(code)
+        emitString(code)
+        addEntry(oldCode, first)
+      } else if (code === nextCode) {
+        var repeat = firstByte(oldCode)
+        emitString(oldCode)
+        if (outPos >= expected) throw new Error('tiff: lzw overflow')
+        out[outPos++] = repeat
+        addEntry(oldCode, repeat)
+      } else {
+        throw new Error('tiff: bad lzw code')
+      }
+      oldCode = code
+    }
+    if (outPos !== expected) throw new Error('tiff: short strip')
+    return out
+  }
+
+  function tiffPackBitsDecode(input, expected) {
+    var out = new Uint8Array(expected)
+    var outPos = 0
+    var i = 0
+    while (i < input.length) {
+      var n = input[i++]
+      if (n < 128) {
+        var count = n + 1
+        if (i + count > input.length) throw new Error('tiff: truncated packbits')
+        if (outPos + count > expected) throw new Error('tiff: packbits overflow')
+        out.set(input.subarray(i, i + count), outPos)
+        i += count
+        outPos += count
+      } else if (n > 128) {
+        if (i >= input.length) throw new Error('tiff: truncated packbits')
+        var repeat = 257 - n
+        if (outPos + repeat > expected) throw new Error('tiff: packbits overflow')
+        out.fill(input[i++], outPos, outPos + repeat)
+        outPos += repeat
+      }
+    }
+    if (outPos !== expected) throw new Error('tiff: short strip')
+    return out
+  }
+
+  function decodeTiff(bytes) {
+    if (!bytes || bytes.length < 8) throw new Error('tiff: truncated header')
+    var little
+    if (bytes[0] === 0x49 && bytes[1] === 0x49) little = true
+    else if (bytes[0] === 0x4d && bytes[1] === 0x4d) little = false
+    else throw new Error('tiff: bad byte order')
+    var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    var entries = tiffIfd(view, bytes, little)
+
+    // tile 存储、附加通道和带方向的变体都不猜布局，直接拒绝。
+    if (entries[322] || entries[323] || entries[324] || entries[325]) throw new Error('tiff: tiled layout unsupported')
+    if (entries[338]) throw new Error('tiff: extra samples unsupported')
+
+    var width = tiffScalar(view, bytes, entries, 256, little)
+    var height = tiffScalar(view, bytes, entries, 257, little)
+    if (!(width > 0) || !(height > 0)) throw new Error('tiff: bad dimensions')
+    if (width * height > MAX_PIXELS) throw new Error('tiff: too large')
+
+    var samples = tiffScalar(view, bytes, entries, 277, little, 1)
+    var photometric = tiffScalar(view, bytes, entries, 262, little)
+    if (photometric === 2) {
+      if (samples !== 3) throw new Error('tiff: unsupported samples ' + samples)
+    } else if (photometric === 0 || photometric === 1 || photometric === 3) {
+      if (samples !== 1) throw new Error('tiff: unsupported samples ' + samples)
+    } else {
+      throw new Error('tiff: unsupported photometric ' + photometric)
+    }
+
+    var bits = tiffArray(view, bytes, entries, 258, little, [1])
+    if (bits.length !== samples) throw new Error('tiff: bad bits per sample')
+    for (var bi = 0; bi < bits.length; bi++) {
+      if (bits[bi] !== 8) throw new Error('tiff: unsupported bits per sample ' + bits[bi])
+    }
+    var compression = tiffScalar(view, bytes, entries, 259, little, 1)
+    if (compression !== 1 && compression !== 5 && compression !== 32773)
+      throw new Error('tiff: unsupported compression ' + compression)
+    if (tiffScalar(view, bytes, entries, 266, little, 1) !== 1) throw new Error('tiff: unsupported fill order')
+    if (tiffScalar(view, bytes, entries, 274, little, 1) !== 1) throw new Error('tiff: unsupported orientation')
+    if (tiffScalar(view, bytes, entries, 284, little, 1) !== 1)
+      throw new Error('tiff: unsupported planar configuration')
+    if (tiffScalar(view, bytes, entries, 317, little, 1) !== 1) throw new Error('tiff: unsupported predictor')
+    var formats = tiffArray(view, bytes, entries, 339, little, new Array(samples).fill(1))
+    if (formats.length !== samples) throw new Error('tiff: bad sample format')
+    for (var fi = 0; fi < formats.length; fi++) {
+      if (formats[fi] !== 1) throw new Error('tiff: unsupported sample format ' + formats[fi])
+    }
+
+    var colorMap = null
+    if (photometric === 3) {
+      colorMap = tiffArray(view, bytes, entries, 320, little)
+      if (colorMap.length < 3 * 256 || typeof colorMap[0] !== 'number') throw new Error('tiff: bad color map')
+    }
+
+    var rowsPerStrip = tiffScalar(view, bytes, entries, 278, little, height)
+    if (!(rowsPerStrip > 0)) throw new Error('tiff: bad rows per strip')
+    if (rowsPerStrip > height) rowsPerStrip = height
+    var offsets = tiffArray(view, bytes, entries, 273, little)
+    var byteCounts = tiffArray(view, bytes, entries, 279, little)
+    var stripCount = Math.ceil(height / rowsPerStrip)
+    if (offsets.length !== stripCount || byteCounts.length !== stripCount) throw new Error('tiff: strip count mismatch')
+
+    var rowBytes = width * samples
+    var pixels = new Uint8Array(rowBytes * height)
+    for (var s = 0; s < stripCount; s++) {
+      var stripOffset = offsets[s]
+      var stripBytes = byteCounts[s]
+      if (stripOffset + stripBytes > bytes.length) throw new Error('tiff: strip out of bounds')
+      var rows = Math.min(rowsPerStrip, height - s * rowsPerStrip)
+      var expected = rows * rowBytes
+      var raw = bytes.subarray(stripOffset, stripOffset + stripBytes)
+      var decoded
+      if (compression === 1) {
+        if (stripBytes < expected) throw new Error('tiff: short strip')
+        decoded = raw.subarray(0, expected)
+      } else if (compression === 5) {
+        decoded = tiffLzwDecode(raw, expected)
+      } else {
+        decoded = tiffPackBitsDecode(raw, expected)
+      }
+      pixels.set(decoded, s * rowsPerStrip * rowBytes)
+    }
+
+    var canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    var ctx = canvas.getContext('2d')
+    var image = ctx.createImageData(width, height)
+    var data = image.data
+    var total = width * height
+    var p
+    if (photometric === 2) {
+      for (p = 0, bi = 0; p < total; p++, bi += 3) {
+        var o = p * 4
+        data[o] = pixels[bi]
+        data[o + 1] = pixels[bi + 1]
+        data[o + 2] = pixels[bi + 2]
+        data[o + 3] = 255
+      }
+    } else if (photometric === 3) {
+      for (p = 0; p < total; p++) {
+        var idx = pixels[p]
+        var po = p * 4
+        data[po] = colorMap[idx] >> 8
+        data[po + 1] = colorMap[256 + idx] >> 8
+        data[po + 2] = colorMap[512 + idx] >> 8
+        data[po + 3] = 255
+      }
+    } else {
+      var invert = photometric === 0
+      for (p = 0; p < total; p++) {
+        var value = pixels[p]
+        if (invert) value = 255 - value
+        var go = p * 4
+        data[go] = value
+        data[go + 1] = value
+        data[go + 2] = value
+        data[go + 3] = 255
+      }
+    }
+    ctx.putImageData(image, 0, 0)
+    return canvas
+  }
+
   // ---------- SVG / ICO ----------
 
   function svgSize(text) {
@@ -781,6 +1090,7 @@
       var bitmap = await createImageBitmap(new Blob([bytes], { type: type }))
       return canvasOf(bitmap)
     } catch (error) {
+      if (kind === 'image/tiff') return canvasOf(decodeTiff(bytes))
       if (kind === 'image/bmp') {
         var embedded = bmpEmbedded(bytes)
         if (embedded) {
@@ -867,8 +1177,34 @@
 
   // 只认真正的合成器卡片：拿不到目标就返回 null，调用方必须彻底放手，
   // 绝不能把合成 drop 派发到 body 上——那会吞掉宿主的原生粘贴/拖放。
-  function composer() {
-    return document.querySelector('[data-composer-card]')
+  // 多会话/分屏下每张卡片各自注册：事件目标所在卡片 > 当前焦点所在卡片 > 第一张可用卡片。
+  function composer(event) {
+    var cards = []
+    var listed = false
+    if (typeof document.querySelectorAll === 'function') {
+      var found = document.querySelectorAll('[data-composer-card]')
+      if (found && found.length) {
+        listed = true
+        for (var i = 0; i < found.length; i++) {
+          var card = found[i]
+          if (!card) continue
+          if (typeof card.closest === 'function' && card.closest('[inert], [hidden]')) continue
+          cards.push(card)
+        }
+      }
+    }
+    if (!listed) {
+      var single = typeof document.querySelector === 'function' ? document.querySelector('[data-composer-card]') : null
+      if (single) cards.push(single)
+    }
+    if (cards.length === 0) return null
+    var target = event && event.target
+    var fromTarget = target && typeof target.closest === 'function' ? target.closest('[data-composer-card]') : null
+    if (fromTarget && cards.indexOf(fromTarget) >= 0) return fromTarget
+    var active = document.activeElement
+    var fromFocus = active && typeof active.closest === 'function' ? active.closest('[data-composer-card]') : null
+    if (fromFocus && cards.indexOf(fromFocus) >= 0) return fromFocus
+    return cards[0]
   }
 
   // reroute() 依赖 DataTransfer/DragEvent 构造器；缺任何一个就无法把文件送进合成器，
@@ -887,6 +1223,35 @@
     target.dispatchEvent(event)
   }
 
+  // 混合剪贴板（图片 + 文字）里文件已重投，text/plain 再按原事件目标重放一次，
+  // 否则编辑器只收到文件、文字被吞。拖拽没有文本重放语义，不处理。
+  function replayText(event, data) {
+    if (event.type === 'drop' || data !== event.clipboardData) return
+    if (!data || typeof data.getData !== 'function') return
+    var text = data.getData('text/plain')
+    if (typeof text !== 'string' || text.length === 0) return
+    var target = event.target
+    if (!target || typeof target.dispatchEvent !== 'function') return
+    if (target.isConnected === false) return
+    var dt = new DataTransfer()
+    dt.setData('text/plain', text)
+    var replay = null
+    if (typeof ClipboardEvent === 'function') {
+      try {
+        replay = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt })
+      } catch (error) {
+        replay = null
+      }
+    }
+    if (!replay) {
+      if (typeof Event !== 'function') throw new Error('no Event constructor')
+      replay = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(replay, 'clipboardData', { value: dt })
+    }
+    Object.defineProperty(replay, REROUTED, { value: true })
+    target.dispatchEvent(replay)
+  }
+
   function claim(event) {
     if (event[HANDLED]) return false
     try {
@@ -903,7 +1268,7 @@
     if (!data || event[REROUTED]) return
     // 构造器或真实合成器卡片缺一不可；缺了就 return，让浏览器原生粘贴路径继续。
     if (!canReroute()) return
-    var target = composer()
+    var target = composer(event)
     if (!target) return
     var files = Array.prototype.slice.call(data.files || [])
     if (files.length === 0 || files.length > settings.maxFiles) return
@@ -941,6 +1306,14 @@
       }
     }
     reroute(out, target)
+    try {
+      replayText(event, data)
+    } catch (error) {
+      if (settings.logConversions && typeof console !== 'undefined' && console.debug)
+        console.debug(
+          '[dsh-paste-image] text replay failed: ' + (error && error.message ? error.message : String(error)),
+        )
+    }
   }
 
   function install() {
@@ -995,6 +1368,7 @@
     sniff: sniff,
     decodeXpm: decodeXpm,
     decodeBmp: decodeBmp,
+    decodeTiff: decodeTiff,
     normalize: normalize,
     isImageCandidate: isImageCandidate,
     install: install,

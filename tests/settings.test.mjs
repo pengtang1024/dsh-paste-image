@@ -98,6 +98,8 @@ function load(options = {}) {
   if (options.window !== undefined) sandbox.window = options.window
   if (options.DataTransfer !== undefined) sandbox.DataTransfer = options.DataTransfer
   if (options.DragEvent !== undefined) sandbox.DragEvent = options.DragEvent
+  if (options.Event !== undefined) sandbox.Event = options.Event
+  if (options.ClipboardEvent !== undefined) sandbox.ClipboardEvent = options.ClipboardEvent
   const context = vm.createContext(sandbox)
   vm.runInContext(source, context, { filename: 'client.js' })
   return { api: context.module.exports, context, logs }
@@ -427,6 +429,13 @@ class FakeDataTransfer {
       },
     }
     this.files = this.items.list
+    this.data = new Map()
+  }
+  setData(type, value) {
+    this.data.set(type, String(value))
+  }
+  getData(type) {
+    return this.data.get(type) || ''
   }
 }
 
@@ -479,12 +488,18 @@ async function settle(rounds = 4) {
   for (let i = 0; i < rounds; i++) await new Promise((resolve) => setImmediate(resolve))
 }
 
-function loadBridge() {
+function loadBridge(options = {}) {
   const document = createEventDocument()
   // 事件桩只负责监听器；转换路径（BMP -> canvas -> WebP）还需要 createElement。
   document.createElement = createDocument().createElement
   const sink = createDropSink(document)
-  const loaded = load({ document, DataTransfer: FakeDataTransfer, DragEvent: FakeDragEvent })
+  const loaded = load({
+    document,
+    DataTransfer: FakeDataTransfer,
+    DragEvent: FakeDragEvent,
+    Event: options.Event,
+    ClipboardEvent: options.ClipboardEvent,
+  })
   const release = loaded.api.install()
   const paste = document.listeners.find((entry) => entry.type === 'paste')
   assert.ok(paste, 'install() 必须注册 paste 监听')
@@ -1669,4 +1684,319 @@ test('其它标签页改写设置时同步内存值并通知订阅者，卸载�
 
   release()
   assert.equal(win.listeners.get('storage').length, 0, '释放后必须移除 storage 监听')
+})
+
+// ---------- 多 composer 投递目标 ----------
+
+function makeComposerCard() {
+  const card = {
+    drops: [],
+    inert: false,
+    hidden: false,
+    closest(selector) {
+      if (selector === '[data-composer-card]') return card
+      if (selector === '[inert], [hidden]') return card.inert || card.hidden ? card : null
+      return null
+    },
+    dispatchEvent(event) {
+      card.drops.push(event)
+      return true
+    },
+  }
+  return card
+}
+
+// 卡片内部的子节点：closest 只负责把事件目标映射回所属卡片。
+function targetInCard(card) {
+  return { closest: (selector) => (selector === '[data-composer-card]' ? card : null) }
+}
+
+function createComposerDocument(cards, options = {}) {
+  const document = createEventDocument()
+  document.createElement = createDocument().createElement
+  document.querySelectorAll = (selector) => (selector === '[data-composer-card]' ? cards : [])
+  document.querySelector = (selector) => {
+    if (selector !== '[data-composer-card]') return null
+    if (options.legacyCard !== undefined) return options.legacyCard
+    return cards.find((card) => !card.inert && !card.hidden) || null
+  }
+  if (options.activeElement !== undefined) document.activeElement = options.activeElement
+  return document
+}
+
+function loadComposerBridge(options = {}) {
+  const document = createComposerDocument(options.cards || [], options)
+  const loaded = load({ document, DataTransfer: FakeDataTransfer, DragEvent: FakeDragEvent })
+  const release = loaded.api.install()
+  const paste = document.listeners.find((entry) => entry.type === 'paste')
+  assert.ok(paste, 'install() 必须注册 paste 监听')
+  return { ...loaded, document, paste, release }
+}
+
+test('多 composer：粘贴事件目标所在卡片优先于第一张卡片', async () => {
+  const first = makeComposerCard()
+  const second = makeComposerCard()
+  const bridge = loadComposerBridge({ cards: [first, second] })
+
+  const event = pasteEvent([pngFile('target.png')])
+  event.target = targetInCard(second)
+  bridge.paste.listener(event)
+  await settle()
+
+  assert.equal(first.drops.length, 0)
+  assert.equal(second.drops.length, 1)
+  assert.equal(second.drops[0].dataTransfer.files[0].name, 'target.png')
+  assert.equal(event.__dshPasteImageHandled, true)
+  assert.equal(event.prevented, true)
+  bridge.release()
+})
+
+test('多 composer：无事件目标时按 activeElement 所在卡片投递', async () => {
+  const first = makeComposerCard()
+  const second = makeComposerCard()
+  const bridge = loadComposerBridge({ cards: [first, second], activeElement: targetInCard(second) })
+
+  const event = pasteEvent([pngFile('focus.png')])
+  bridge.paste.listener(event)
+  await settle()
+
+  assert.equal(first.drops.length, 0)
+  assert.equal(second.drops.length, 1)
+  assert.equal(second.drops[0].dataTransfer.files[0].name, 'focus.png')
+  assert.equal(event.prevented, true)
+  bridge.release()
+})
+
+test('多 composer：事件目标与焦点都不在卡片时回退第一张', async () => {
+  const first = makeComposerCard()
+  const second = makeComposerCard()
+  const outside = { closest: () => null }
+  const bridge = loadComposerBridge({ cards: [first, second], activeElement: outside })
+
+  const event = pasteEvent([pngFile('fallback.png')])
+  event.target = outside
+  bridge.paste.listener(event)
+  await settle()
+
+  assert.equal(first.drops.length, 1)
+  assert.equal(second.drops.length, 0)
+  assert.equal(first.drops[0].dataTransfer.files[0].name, 'fallback.png')
+  bridge.release()
+})
+
+test('多 composer：跳过 inert/hidden 卡片，全部不可用时既不 claim 也不 preventDefault', async () => {
+  const hidden = makeComposerCard()
+  hidden.hidden = true
+  const inert = makeComposerCard()
+  inert.inert = true
+  const usable = makeComposerCard()
+  const bridge = loadComposerBridge({ cards: [hidden, inert, usable] })
+
+  const event = pasteEvent([pngFile('usable.png')])
+  event.target = targetInCard(hidden)
+  bridge.paste.listener(event)
+  await settle()
+  assert.equal(hidden.drops.length, 0)
+  assert.equal(inert.drops.length, 0)
+  assert.equal(usable.drops.length, 1)
+  assert.equal(usable.drops[0].dataTransfer.files[0].name, 'usable.png')
+  bridge.release()
+
+  // querySelector 仍能拿到隐藏卡片也不能兜底投进去。
+  const onlyHidden = makeComposerCard()
+  onlyHidden.hidden = true
+  const blocked = loadComposerBridge({ cards: [onlyHidden], legacyCard: onlyHidden })
+  const ignored = pasteEvent([pngFile('blocked.png')])
+  blocked.paste.listener(ignored)
+  await settle()
+  assert.equal(onlyHidden.drops.length, 0)
+  assert.equal(ignored.__dshPasteImageHandled, undefined)
+  assert.equal(ignored.prevented, false)
+  blocked.release()
+})
+
+test('多 composer：宿主没有 querySelectorAll 时沿用 querySelector 单卡路径', async () => {
+  // loadBridge 的事件文档桩没有 querySelectorAll，卡片也缺 closest。
+  const bridge = loadBridge()
+  const event = pasteEvent([pngFile('legacy.png')])
+  event.target = { closest: () => null }
+  bridge.paste.listener(event)
+  const drop = await bridge.sink.wait(1)
+  assert.equal(drop.dataTransfer.files[0].name, 'legacy.png')
+  assert.equal(bridge.sink.drops.length, 1)
+  assert.equal(event.prevented, true)
+  bridge.release()
+})
+
+// ---------- 混合剪贴板 text/plain 重放 ----------
+
+class FakeClipboardEvent extends Event {
+  constructor(type, init = {}) {
+    super(type, init)
+    this.clipboardData = init.clipboardData || null
+  }
+}
+
+class ThrowingClipboardEvent {
+  constructor() {
+    throw new Error('clipboard event unavailable')
+  }
+}
+
+function makeReplayTarget(options = {}) {
+  const events = []
+  return {
+    events,
+    isConnected: options.isConnected !== undefined ? options.isConnected : true,
+    dispatchEvent(event) {
+      events.push(event)
+      if (options.throwOnDispatch) throw new Error('dispatch boom')
+      return true
+    },
+  }
+}
+
+function makeMixedPasteEvent(files, { text = '', html = '' } = {}) {
+  const event = pasteEvent(files)
+  event.type = 'paste'
+  event.clipboardData.getData = (type) => {
+    if (type === 'text/plain') return text
+    if (type === 'text/html') return html
+    return ''
+  }
+  return event
+}
+
+test('混合剪贴板：重投文件后再向原目标重放一次只含 text/plain 的合成 paste', async () => {
+  const bridge = loadBridge({ Event, ClipboardEvent: FakeClipboardEvent })
+  const target = makeReplayTarget()
+  const event = makeMixedPasteEvent([pngFile('mixed.png')], { text: 'hello 世界', html: '<b>hello</b>' })
+  event.target = target
+  bridge.paste.listener(event)
+  await settle()
+
+  assert.equal(bridge.sink.drops.length, 1, '文件 drop 必须仍然只有一次')
+  assert.equal(event.prevented, true)
+  assert.equal(target.events.length, 1, '合成 paste 必须恰好派发一次')
+  const replay = target.events[0]
+  assert.ok(replay instanceof FakeClipboardEvent)
+  assert.equal(replay.type, 'paste')
+  assert.equal(replay.bubbles, true)
+  assert.equal(replay.cancelable, true)
+  assert.equal(replay.clipboardData.getData('text/plain'), 'hello 世界')
+  assert.equal(replay.clipboardData.getData('text/html'), '', '不得转发 text/html')
+  assert.equal(replay.clipboardData.files.length, 0, '合成 paste 只带文字，不重复携带文件')
+  assert.equal(replay.__dshPasteImageRerouted, true)
+
+  // 合成 paste 冒泡到插件的捕获监听器时必须被 REROUTED 标记忽略，不 claim、不二次转发。
+  bridge.paste.listener(replay)
+  await settle()
+  assert.equal(bridge.sink.drops.length, 1)
+  assert.equal(replay.__dshPasteImageHandled, undefined)
+  assert.equal(replay.defaultPrevented, false)
+  bridge.release()
+})
+
+test('混合剪贴板：没有 text/plain 时不重放合成 paste', async () => {
+  const bridge = loadBridge({ Event, ClipboardEvent: FakeClipboardEvent })
+  const target = makeReplayTarget()
+  const event = makeMixedPasteEvent([pngFile('only-image.png')], { text: '', html: '<b>only html</b>' })
+  event.target = target
+  bridge.paste.listener(event)
+  await settle()
+
+  assert.equal(bridge.sink.drops.length, 1)
+  assert.equal(target.events.length, 0)
+  bridge.release()
+})
+
+test('混合剪贴板：ClipboardEvent 缺失时用 Event + defineProperty 回退', async () => {
+  const bridge = loadBridge({ Event })
+  const target = makeReplayTarget()
+  const event = makeMixedPasteEvent([pngFile('fallback.png')], { text: 'plain only' })
+  event.target = target
+  bridge.paste.listener(event)
+  await settle()
+
+  assert.equal(bridge.sink.drops.length, 1)
+  assert.equal(target.events.length, 1)
+  const replay = target.events[0]
+  assert.equal(replay instanceof FakeClipboardEvent, false)
+  assert.equal(replay.type, 'paste')
+  assert.equal(replay.bubbles, true)
+  assert.equal(replay.cancelable, true)
+  assert.equal(replay.clipboardData.getData('text/plain'), 'plain only')
+  assert.equal(replay.__dshPasteImageRerouted, true)
+  bridge.release()
+})
+
+test('混合剪贴板：ClipboardEvent 构造失败时也退回 Event 重放', async () => {
+  const bridge = loadBridge({ Event, ClipboardEvent: ThrowingClipboardEvent })
+  const target = makeReplayTarget()
+  const event = makeMixedPasteEvent([pngFile('throwing.png')], { text: 'still works' })
+  event.target = target
+  bridge.paste.listener(event)
+  await settle()
+
+  assert.equal(bridge.sink.drops.length, 1)
+  assert.equal(target.events.length, 1)
+  assert.equal(target.events[0].clipboardData.getData('text/plain'), 'still works')
+  assert.equal(target.events[0].__dshPasteImageRerouted, true)
+  bridge.release()
+})
+
+test('混合剪贴板：文字重放抛错不影响已完成的文件 drop，只落 debug 日志', async () => {
+  const bridge = loadBridge({ Event, ClipboardEvent: FakeClipboardEvent })
+  const target = makeReplayTarget({ throwOnDispatch: true })
+  const event = makeMixedPasteEvent([pngFile('boom.png')], { text: 'will fail' })
+  event.target = target
+  bridge.paste.listener(event)
+  await settle()
+
+  assert.equal(bridge.sink.drops.length, 1)
+  assert.equal(target.events.length, 1)
+  assert.ok(
+    bridge.logs.some((line) => line.includes('[dsh-paste-image] text replay failed: dispatch boom')),
+    '重放失败应只输出一行 debug 日志',
+  )
+  bridge.release()
+})
+
+test('混合剪贴板：目标已断开连接时不派发合成 paste', async () => {
+  const bridge = loadBridge({ Event, ClipboardEvent: FakeClipboardEvent })
+  const target = makeReplayTarget({ isConnected: false })
+  const event = makeMixedPasteEvent([pngFile('gone.png')], { text: 'detached' })
+  event.target = target
+  bridge.paste.listener(event)
+  await settle()
+
+  assert.equal(bridge.sink.drops.length, 1)
+  assert.equal(target.events.length, 0)
+  bridge.release()
+})
+
+test('拖拽路径不重放文本：drop 携带 text/plain 也不派发合成 paste', async () => {
+  const bridge = loadBridge({ Event, ClipboardEvent: FakeClipboardEvent })
+  const drop = bridge.document.listeners.find((entry) => entry.type === 'drop')
+  assert.ok(drop, 'install() 必须注册 drop 监听')
+  const target = makeReplayTarget()
+  const dataTransfer = new FakeDataTransfer()
+  dataTransfer.items.add(pngFile('dragged.png'))
+  dataTransfer.setData('text/plain', 'drag text')
+  const event = {
+    type: 'drop',
+    target,
+    dataTransfer,
+    prevented: false,
+    preventDefault() {
+      this.prevented = true
+    },
+    stopPropagation() {},
+  }
+  drop.listener(event)
+  await settle()
+
+  assert.equal(bridge.sink.drops.length, 1)
+  assert.equal(target.events.length, 0)
+  bridge.release()
 })

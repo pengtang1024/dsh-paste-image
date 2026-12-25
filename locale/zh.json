@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "粘贴任意图片",
-    "description": "粘贴或拖入 XPM、BMP/DIB、SVG、ICO 或 MIME 类型标错的图片：渲染进程按字节嗅探真实格式，重编码为 PNG、JPEG 或 WebP（默认 WebP），再交给附件白名单校验。原生 PNG、JPEG、WebP、GIF 一字节不改地放行。单次文件数与长边上限可配（默认 8 个、4096 像素）。HEIC 与 TIFF 只识别不解码，因为没有内置解码器。",
+    "description": "粘贴或拖入 XPM、BMP/DIB、SVG、ICO 或 MIME 类型标错的图片：渲染进程按字节嗅探真实格式，重编码为 PNG、JPEG 或 WebP（默认 WebP），再交给附件白名单校验。原生 PNG、JPEG、WebP、GIF 一字节不改地放行。单次文件数与长边上限可配（默认 8 个、4096 像素）。HEIC 只识别不解码；基线 TIFF（8 位灰度、RGB、调色板；无压缩、LZW、PackBits）会解码并重编码。",
     "detail": "docs/DETAIL.zh.md"
   }
 }
