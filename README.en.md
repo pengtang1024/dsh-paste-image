@@ -138,16 +138,16 @@ The plugin's settings now live under **Settings → Paste any image**, which ope
 | Max files per paste  | 8       | 1–8; a larger batch is handed to the native path as a whole                                                           |
 | Long-edge limit (px) | 4096    | 512–8192; applies only to converted images, native pass-through is not resized                                        |
 | Output format        | WebP    | PNG / JPEG / WebP; the encoding used for converted output                                                             |
-| Quality              | 0.92    | 0.1–1, applies to JPEG / WebP only; the field is disabled while PNG is selected                                       |
+| Quality              | 0.92    | 0.1–1, applies to JPEG / WebP only; hidden while PNG is selected (lossless)                                           |
 | Convert XPM          | On      | When off, `image/xpm` is not converted and goes to the native channel untouched                                       |
 | Convert BMP / DIB    | On      | When off, BMP/DIB (including bytes that are BMP but declare PNG) pass through untouched                               |
 | Convert SVG          | On      | When off, SVG is not rasterised and goes to the native channel untouched                                              |
 | Convert ICO / CUR    | On      | When off, icons are not converted and go to the native channel untouched                                              |
 | Log conversions      | On      | When off, the `[dsh-paste-image] ...` `console.debug` lines are not printed                                           |
 
-> 💡 **How changes take effect:** only **Save** writes and applies the values; edits stay an in-page draft and are discarded when you leave the page. **Restore defaults** only resets the draft to the table's defaults; press Save to apply. Number inputs are rounded and clamped to their range (clearing a field does not overwrite the stored value with 0).
+> 💡 **How changes take effect:** every control saves and applies immediately — there is no Save button, and settings stay in this browser. **Restore defaults** asks for a second click, then writes the table’s defaults back at once. Number inputs are rounded and clamped to their range on blur or Enter (clearing a field does not overwrite the stored value with 0).
 
-Controls are grouped as “Output format & quality / Count & limits / Advanced”: quality is a 0.1–1 slider (disabled for PNG), number inputs show their ranges next to them, and Advanced is collapsed by default with the four conversion switches, console logging and the full explanation.
+The form is grouped as “Output format & quality / Count & limits / Advanced”: format is a PNG / JPEG / WebP segmented control, quality is a 0.1–1 slider (replaced by a lossless note for PNG), number inputs show their ranges beside them, and “Advanced” is collapsed by default and opens automatically with a “Customized” badge whenever an advanced option differs from its default.
 
 WebP is the default output: it keeps transparency while staying small. PNG is lossless; JPEG produces smaller files but composites transparent pixels onto white before encoding. When the browser cannot encode the selected format, the plugin falls back to the type it actually produced, and to PNG when that type is unrecognised — the format table above still describes the default WebP output unless you switch formats.
 
@@ -162,7 +162,7 @@ How much you actually save depends on the image content (q=0.92, sizes in KB, 1 
 
 JPEG/WebP shrink photos by about 82%, while UI screenshots and pixel art are often smaller as PNG; never pick JPEG when you need transparency. Environment, method, timings and the q=0.8 comparison are in the [full measurements](docs/en/output-formats.md).
 
-Settings live only in this browser, under the `localStorage` key `dsh-paste-image.settings.v1`: nothing is uploaded, nothing is written to the host, and nothing syncs across browsers or profiles. In private mode or when `localStorage` is unavailable they fall back to memory and return to the defaults after a reload. Saved settings apply immediately — no reload needed, and the next paste uses them. When another tab of the same browser saves settings, this page syncs through the `storage` event and later pastes use the new values.
+Settings live only in this browser, under the `localStorage` key `dsh-paste-image.settings.v1`: nothing is uploaded, nothing is written to the host, and nothing syncs across browsers or profiles. In private mode or when `localStorage` is unavailable they fall back to memory and return to the defaults after a reload. Changes apply immediately — no reload needed, and the next paste uses them. When another tab of the same browser changes settings, this page syncs through the `storage` event and later pastes use the new values.
 
 ## Limitations
 

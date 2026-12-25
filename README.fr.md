@@ -138,14 +138,16 @@ Les réglages du plugin se trouvent désormais sous **Paramètres → Coller n'i
 | Nombre max. de fichiers     | 8                 | 1–8 ; un lot plus important est entièrement confié à la voie native                                                                    |
 | Limite du grand côté (px)   | 4096              | 512–8192 ; ne concerne que les images converties, les fichiers natifs ne sont pas redimensionnés                                       |
 | Format de sortie            | WebP              | PNG / JPEG / WebP ; encodage des images converties                                                                                     |
-| Qualité                     | 0.92              | 0.1–1, JPEG / WebP uniquement ; le champ est désactivé quand PNG est sélectionné                                                       |
+| Qualité                     | 0.92              | 0.1–1, JPEG / WebP uniquement ; le champ est masqué quand PNG est sélectionné (sans perte)                                             |
 | Convertir XPM               | Activé            | Désactivé, `image/xpm` n'est pas converti et part tel quel vers la voie native                                                         |
 | Convertir BMP / DIB         | Activé            | Désactivé, BMP/DIB (y compris les fichiers dont les octets sont du BMP mais qui déclarent PNG) passent tels quels                      |
 | Convertir SVG               | Activé            | Désactivé, le SVG n'est pas rastérisé et part tel quel vers la voie native                                                             |
 | Convertir ICO / CUR         | Activé            | Désactivé, les icônes ne sont pas converties et partent telles quelles vers la voie native                                             |
 | Journaliser les conversions | Activé            | Désactivé, les lignes `console.debug` `[dsh-paste-image] ...` ne sont plus affichées                                                   |
 
-> 💡 **Prise d'effet :** seul un clic sur **Enregistrer** écrit les valeurs et les applique immédiatement ; les modifications du formulaire ne sont que des brouillons dans la page et sont perdues quand vous la quittez. **Restaurer les valeurs par défaut** ne remet que le brouillon aux valeurs du tableau ; cliquez sur Enregistrer pour les appliquer. Les champs numériques sont arrondis et ramenés dans leur plage (vider un champ n'écrase pas la valeur enregistrée avec 0).
+> 💡 **Prise d’effet :** chaque contrôle enregistre et applique immédiatement les valeurs ; il n’y a plus de bouton Enregistrer et les réglages restent dans ce navigateur. **Restaurer les valeurs par défaut** demande un second clic puis réécrit aussitôt les valeurs du tableau. Les champs numériques sont arrondis et ramenés dans leur plage à la perte de focus ou avec Entrée (vider un champ n’écrase pas la valeur enregistrée avec 0).
+
+Le formulaire est regroupé en « Format et qualité de sortie / Nombre et limites / Avancé » : le format est un sélecteur segmenté PNG / JPEG / WebP, la qualité est un curseur de 0.1–1 (remplacé par une note sans perte avec PNG), les champs numériques affichent leur plage à côté et « Avancé » est replié par défaut, puis s’ouvre automatiquement avec le badge « Personnalisé » dès qu’une option avancée diffère de sa valeur par défaut.
 
 WebP est la sortie par défaut : il conserve la transparence tout en restant léger ; PNG est sans perte ; JPEG produit des fichiers plus petits, mais compose les pixels transparents sur un fond blanc avant l'encodage. Quand le navigateur ne sait pas encoder le format choisi, le plugin retombe sur le type réellement produit, puis sur PNG s'il ne le reconnaît pas — dans le tableau des formats ci-dessus, sans changement de format, les images converties restent en WebP par défaut.
 
@@ -160,7 +162,7 @@ L'économie réelle dépend du contenu de l'image (q=0.92, tailles en Ko, 1 Ko =
 
 Les photos sont environ 82 % plus petites en JPEG/WebP, tandis que les captures d'interface et le pixel art sont souvent plus petits en PNG ; n'utilisez pas JPEG pour une image transparente. Environnement, méthode, durées et comparaison à q=0.8 figurent dans les [mesures complètes](docs/en/output-formats.md).
 
-Les réglages ne sont conservés que dans le `localStorage` du navigateur courant, sous la clé `dsh-paste-image.settings.v1` : rien n'est téléversé, rien n'est écrit dans l'hôte, et aucune synchronisation entre navigateurs ou profils. En mode privé ou si `localStorage` est indisponible, ils retombent en mémoire et reviennent aux valeurs par défaut après rechargement. Aucun rechargement n'est nécessaire après enregistrement : le collage suivant utilise les nouveaux réglages.
+Les réglages ne sont conservés que dans le `localStorage` du navigateur courant, sous la clé `dsh-paste-image.settings.v1` : rien n’est téléversé, rien n’est écrit dans l’hôte, et aucune synchronisation entre navigateurs ou profils. En mode privé ou si `localStorage` est indisponible, ils retombent en mémoire et reviennent aux valeurs par défaut après rechargement. Les modifications s’appliquent immédiatement, sans rechargement : le collage suivant les utilise. Quand un autre onglet du même navigateur modifie les réglages, cette page se synchronise via l’événement `storage` et les collages suivants utilisent les nouvelles valeurs.
 
 ## Limites
 

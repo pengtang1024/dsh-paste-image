@@ -80,7 +80,7 @@ The `true` flag is the whole point: capture runs from `document` down to the tar
 
 [`handle()`](../../client.js#L871-L915) is the dispatcher. It bails out early in the following cases:
 
-- The master switch is off (`settings.enabled === false`, [line 873](../../client.js#L873)): return immediately; the listener is never torn down, so saving the settings re-enables conversion.
+- The master switch is off (`settings.enabled === false`, [line 873](../../client.js#L873)): return immediately; the listener is never torn down, so switching the setting back on re-enables conversion.
 - `event[REROUTED]` is set ([line 136](../../client.js#L136)); if it is set, the plugin returns immediately. Without this flag the plugin's own capture listener would see its synthetic event and recurse.
 - The batch has zero files or more than `settings.maxFiles` files (default 8, [`handle()` line 880](../../client.js#L880); the settings page allows 1–8). The check happens _before_ `preventDefault()`, so a batch of nine images is left entirely to the native path instead of being partially converted.
 - No file is an image candidate ([`isImageCandidate()`](../../client.js#L832-L837)): the declared type must start with `image/`, or the name must end in one of the extensions in [`IMAGE_EXT`](../../client.js#L26). A plain-text paste never matches, so it is never touched.
@@ -257,14 +257,13 @@ and pushes the original `File` into the outgoing batch. One bad file never block
 
 ## 12. Module registration
 
-The file is a classic script wrapped in an IIFE. At the bottom ([lines 964–1346](../../client.js#L964-L1346)) it registers itself with the DSH client module loader:
+The file is a classic script wrapped in an IIFE. When `window.__ModuleLoader__` exists (browser or desktop client), it hands the plugin to the client module loader at the bottom of the file:
 
 ```js
 window.__ModuleLoader__.load({
   id: 'dsh-paste-image',
   factory: function (require) {
     // react is required only inside the factory: Node tests have no window and never reach this.
-    // NS / DICTIONARIES / createPage() are defined in the same factory; omitted here.
     var React = null
     try {
       React = require('react')
@@ -274,20 +273,9 @@ window.__ModuleLoader__.load({
     var Page = React ? createPage() : null
     var pageRegistered = false
 
-    function debugUnavailable(error) {
-      // One debug line only: neither noisy nor silent.
-      var msg = error && error.message ? error.message : String(error)
-      console.debug('[dsh-paste-image] settings page unavailable: ' + msg)
-    }
-
-    function registerSettingsPage(slots, locale, effect) {
-      // pageRegistered keeps registration to a single pass; locale.register and
-      // slots.inject('plugins.row.config', ...) use the effect scope when available.
-    }
-
     return {
-      // Host facade service gate: declare slots only, never locale.
-      inject: ['slots'],
+      // The cordis guard only allows reads of services listed in inject: the page reads ctx.locale.
+      inject: ['slots', 'locale'],
       apply: function (ctx) {
         if (!ctx || typeof ctx.effect !== 'function') {
           install()
@@ -296,16 +284,16 @@ window.__ModuleLoader__.load({
         // Listeners first: paste/drop never wait for the optional settings-page services.
         ctx.effect(install, 'paste-image')
         if (!Page) return
-        // Each service read is guarded: the host guard may throw, and only the settings page is affected.
-        if (hasPageServices(slots, locale)) {
-          registerSettingsPage(slots, locale, effect)
-        } else if (typeof ctx.inject === 'function') {
-          // Services not ready: locale arrives lazily through ctx.inject; paste is already working.
-          ctx.inject(['slots', 'locale'], function (scope) {
-            registerSettingsPage(resolvedSlots, resolvedLocale, resolvedEffect)
-          })
-        } else {
+        var slots = ctx.slots
+        var locale = ctx.locale
+        if (!hasPageServices(slots, locale)) {
           debugUnavailable(new Error('slots/locale service unavailable'))
+          return
+        }
+        try {
+          registerSettingsPage(slots, locale, ctx.effect)
+        } catch (error) {
+          debugUnavailable(error)
         }
       },
     }
@@ -313,11 +301,9 @@ window.__ModuleLoader__.load({
 })
 ```
 
-`inject: ['slots']` in the returned object is a **host facade service gate**, not a blocker: the host cordis-client-runner guard whitelist does not include `slots`/`locale`/`inject`, so without it reading `ctx.slots` or `typeof ctx.inject` inside `apply()` throws and is swallowed by an empty catch, and the page is never registered into `plugins.row.config` (the 0.4.1 regression, fixed in 0.4.2). Only `slots` is declared and not `locale`, so an occasionally missing locale cannot park the whole package. `ctx.effect(install, 'paste-image')` is still the first step of `apply`, tying the paste/drop listeners to the plugin's effect scope with a name for diagnostics; the fallback `install()` keeps the module usable in environments without an effect scope.
+`inject: ['slots', 'locale']` is the cordis guard’s service-read allowlist: a service must be declared before `ctx.slots` or `ctx.locale` can be read, otherwise the guard blocks it and throws. `apply()` registers `install` with `ctx.effect` and returns immediately, so paste/drop listeners never wait for the settings page; `registerSettingsPage()` uses `pageRegistered` to register once and runs `locale.register()`, `slots.inject(...)` and `slots.register(...)` inside `ctx.effect` callbacks. An unavailable service or a failed registration goes through `debugUnavailable()`, emitting one `console.debug('[dsh-paste-image] settings page unavailable: ...')` line that affects only the settings page, never paste.
 
-The settings page is strictly optional: `hasPageServices()` checks the shape of `Page` plus `slots`/`locale`, and when it holds, `registerSettingsPage(slots, locale, effect)` is called inline — `locale.register(NS, DICTIONARIES)` followed by `slots.inject('plugins.row.config', ...)` → `slots.register(...)` ([lines 1266–1280](../../client.js#L1266-L1280)); otherwise `ctx.inject(['slots', 'locale'], cb)` defers the services until the callback arrives, and `pageRegistered` keeps registration to a single pass. Service reads, registration and the injection callback each sit inside `try/catch`, and every failure goes through `debugUnavailable()` to emit one `console.debug('[dsh-paste-image] settings page unavailable: ...')` line ([lines 1250–1253](../../client.js#L1250-L1253)) — affecting only the settings page, never paste.
-
-`factory(require)` pulls `react` in only inside the factory, so a Node test without `window` never reaches it and the top level never loads React. In a Node test there is no `window`, so the whole registration block is skipped and the file exports [`api`](../../client.js#L952-L962) through `module.exports` for the test suite.
+`factory(require)` pulls `react` in only inside the factory, so a Node test without `window` never reaches it and the top level never loads React. In a Node test there is no `window`, so the whole registration block is skipped and `module.exports = api` at the bottom of the file serves the test suite.
 
 ## 13. Settings and the configuration page
 
@@ -333,7 +319,7 @@ Output encoding is defined by `OUTPUT_FORMATS` ([`client.js:8-12`](../../client.
 
 The final type follows what the browser actually encoded: [`encodedMime()`](../../client.js#L738-L741) reads `blob.type` (after MIME alias mapping), accepts only PNG/JPEG/WebP, and falls back to `image/png` when the type is unrecognised; the file extension also follows the actual MIME. So a browser without the requested encoder yields an image whose label and bytes agree; the actual `blob.type` is authoritative and falls back to PNG when unrecognised, instead of PNG data masquerading as JPEG/WebP.
 
-The page is registered inside the module loader factory: `slots.inject('settings.section', ...)` registers the settings sidebar entry and `slots.inject('plugins.row.config', ...)` keeps the plugin-row entry, with `NS = 'dsh-paste-image:settings'`. `Page` returns a one-line summary (enabled state, output format and quality) when `view === 'summary'`; otherwise it renders the form: a header with the title, live summary and master switch; an “Output format & quality” group with one select (PNG / JPEG / WebP), a 0.1–1 quality slider in 0.01 steps (disabled and showing `—` while PNG is selected) and a format tip that follows the choice; a “Count & limits” group with two number inputs (file count 1–8, long edge 512–8192, each labelled with its range); a collapsed “Advanced” group holding the four conversion switches, logging and the full explanation; and Save, Restore defaults and a status chip at the bottom. The form draft lives in `React.useState` and only Save calls `applySettings()`; Restore defaults only edits the draft, so it can be undone until saved. `ctx.locale.register()` registers the seven dictionaries, and every style uses `--dsw-alias-*` variables. Node tests have no `window`, so the factory never runs and `require('react')` stays inside it instead of loading at the top level.
+The page is registered inside the module loader factory: `slots.inject('settings.section', ...)` registers the settings sidebar entry and `slots.inject('plugins.row.config', ...)` keeps the plugin-row entry, with `NS = 'dsh-paste-image:settings'`. `Page` returns a one-line summary (enabled state, output format and quality) when `view === 'summary'`; otherwise it renders the form: a header with the title, live summary and master switch; an “Output format & quality” group with a PNG / JPEG / WebP segmented control, a format tip that follows the choice and a 0.1–1 quality slider (hidden for PNG and replaced by a lossless note); a “Count & limits” group with two number inputs (file count 1–8, long edge 512–8192, each labelled with its range and committed on blur or Enter); a collapsed “Advanced” group that opens automatically with a “Customized” badge whenever an advanced option differs from its default, holding the four conversion switches, logging and the full explanation; and a footer with status text and a “Restore defaults” button that needs a second click before writing the defaults back. Every control saves immediately by calling `applySettings()` from its `onChange`/click handler — there is no draft and no Save button. `ctx.locale.register()` registers the seven dictionaries, and the page injects its stylesheet through a `<style>` element using only `--dsw-alias-*` variables. Node tests have no `window`, so the factory never runs and `require('react')` stays inside it instead of loading at the top level.
 
 > 📊 **Measured data:** the size impact of these settings is covered separately in the [output-format measurements](output-formats.md): JPEG/WebP shrink photos by about 82%, while UI screenshots are often smaller as PNG.
 

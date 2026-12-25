@@ -138,14 +138,16 @@ Los ajustes del plugin están ahora en **Ajustes → Pegar cualquier imagen**, q
 | Máximo de archivos     | 8                    | 1–8; un lote mayor se entrega entero a la ruta nativa                                                                                                |
 | Límite del lado largo  | 4096                 | 512–8192; solo afecta a las imágenes convertidas, los archivos nativos no se redimensionan                                                           |
 | Formato de salida      | WebP                 | PNG / JPEG / WebP; codificación usada para la salida convertida                                                                                      |
-| Calidad                | 0.92                 | 0.1–1, solo para JPEG / WebP; el campo se desactiva al elegir PNG                                                                                    |
+| Calidad                | 0.92                 | 0.1–1, solo para JPEG / WebP; se oculta al elegir PNG (sin pérdida)                                                                                  |
 | Convertir XPM          | Activado             | Al desactivarlo, `image/xpm` no se convierte y va intacto al canal nativo                                                                            |
 | Convertir BMP / DIB    | Activado             | Al desactivarlo, BMP/DIB (incluidos los archivos con bytes BMP que declaran PNG) pasan sin cambios                                                   |
 | Convertir SVG          | Activado             | Al desactivarlo, SVG no se rasteriza y va intacto al canal nativo                                                                                    |
 | Convertir ICO / CUR    | Activado             | Al desactivarlo, los iconos no se convierten y van intactos al canal nativo                                                                          |
 | Registrar conversiones | Activado             | Al desactivarlo, no se imprimen las líneas `console.debug` de `[dsh-paste-image] ...`                                                                |
 
-> 💡 **Cómo se aplica:** solo **Guardar** escribe y aplica los valores al instante; los cambios en el formulario son un borrador dentro de la página y se descartan al salir. **Restaurar valores predeterminados** solo devuelve el borrador a los valores de la tabla; pulsa Guardar para aplicarlos. Las entradas numéricas se redondean y se limitan a su rango (vaciar un campo no sobrescribe el valor guardado con 0).
+> 💡 **Cómo se aplica:** cada control guarda y aplica los valores al instante; no hay botón Guardar y los cambios solo se guardan en este navegador. **Restaurar valores predeterminados** pide un segundo clic y, al confirmarlo, vuelve de inmediato a los valores de la tabla. Las entradas numéricas se redondean y se limitan a su rango al salir del campo o pulsar Intro (vaciar un campo no sobrescribe el valor guardado con 0).
+
+El formulario se agrupa en «Formato y calidad de salida / Cantidad y límites / Avanzado»: el formato es un selector segmentado PNG / JPEG / WebP, la calidad es un control de 0.1–1 (sustituido por una nota de sin pérdida con PNG), las entradas numéricas muestran su rango al lado y «Avanzado» está plegado por defecto y se abre solo con la marca «Personalizado» cuando alguna opción avanzada difiere del valor predeterminado.
 
 WebP es la salida predeterminada: conserva la transparencia y mantiene un tamaño reducido. PNG es sin pérdidas; JPEG produce archivos más pequeños, pero compone los píxeles transparentes sobre un fondo blanco antes de codificar. Cuando el navegador no puede codificar el formato elegido, el plugin recurre al tipo que realmente produjo y a PNG si ese tipo no se reconoce; la tabla de formatos de arriba sigue describiendo la salida WebP predeterminada si no cambias de formato.
 
@@ -160,7 +162,7 @@ Lo mucho que se ahorra depende del contenido de la imagen (q=0.92, tamaños en K
 
 Con JPEG/WebP las fotos se reducen alrededor de un 82 %, mientras que las capturas de interfaz y el arte de píxeles suelen ser más pequeños en PNG; no elijas JPEG si necesitas transparencia. El entorno, el método, los tiempos y la comparación con q=0.8 están en las [mediciones completas](docs/en/output-formats.md).
 
-Los ajustes solo viven en el `localStorage` de este navegador, bajo la clave `dsh-paste-image.settings.v1`: no se sube nada, no se escribe en el host y no se sincronizan entre navegadores o perfiles. En modo privado o cuando `localStorage` no está disponible, se usa una copia en memoria y se vuelve a los valores predeterminados tras recargar. Los ajustes guardados se aplican de inmediato, sin recargar: el siguiente pegado ya los usa.
+Los ajustes solo viven en el `localStorage` de este navegador, bajo la clave `dsh-paste-image.settings.v1`: no se sube nada, no se escribe en el host y no se sincronizan entre navegadores o perfiles. En modo privado o cuando `localStorage` no está disponible, se usa una copia en memoria y se vuelve a los valores predeterminados tras recargar. Los cambios se aplican de inmediato, sin recargar: el siguiente pegado ya los usa. Cuando otra pestaña del mismo navegador cambia los ajustes, esta página se sincroniza mediante el evento `storage` y los siguientes pegados usan los nuevos valores.
 
 ## Limitaciones
 

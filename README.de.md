@@ -138,14 +138,16 @@ Die Einstellungen des Plugins liegen jetzt unter **Einstellungen → Beliebiges 
 | Max. Dateien pro Aktion | 8        | 1–8; größere Stapel werden insgesamt dem nativen Pfad überlassen                                                                      |
 | Maximale Kantenlänge    | 4096     | 512–8192; betrifft nur konvertierte Bilder, nativ durchgereichte Dateien werden nicht skaliert                                        |
 | Ausgabeformat           | WebP     | PNG / JPEG / WebP; Codierformat der Konvertierung                                                                                     |
-| Qualität                | 0.92     | 0.1–1, nur für JPEG / WebP; bei Auswahl von PNG ist das Feld deaktiviert                                                              |
+| Qualität                | 0.92     | 0.1–1, nur für JPEG / WebP; bei Auswahl von PNG ausgeblendet (verlustfrei)                                                            |
 | XPM konvertieren        | An       | Wenn aus, wird `image/xpm` nicht konvertiert und unverändert an den nativen Kanal übergeben                                           |
 | BMP / DIB konvertieren  | An       | Wenn aus, werden BMP/DIB (auch Dateien mit BMP-Bytes und PNG-Deklaration) unverändert durchgereicht                                   |
 | SVG konvertieren        | An       | Wenn aus, wird SVG nicht gerastert und unverändert an den nativen Kanal übergeben                                                     |
 | ICO / CUR konvertieren  | An       | Wenn aus, werden Icons nicht konvertiert und unverändert an den nativen Kanal übergeben                                               |
 | Konvertierungs-Logs     | An       | Wenn aus, werden keine `console.debug`-Meldungen wie `[dsh-paste-image] ...` ausgegeben                                               |
 
-> 💡 **Wann wirksam:** Erst **Speichern** schreibt die Einstellungen und wendet sie sofort an; Änderungen im Formular sind nur Entwürfe und werden beim Verlassen der Seite verworfen. **Standard wiederherstellen** setzt nur den Entwurf auf die Werte der Tabelle zurück; erst **Speichern** wendet sie an. Zahlenfelder werden gerundet und auf den erlaubten Bereich begrenzt (ein leeres Feld setzt den gespeicherten Wert nicht auf 0).
+> 💡 **Wann wirksam:** Jedes Steuerelement speichert und gilt sofort – eine Schaltfläche „Speichern“ gibt es nicht, die Einstellungen bleiben in diesem Browser. **Standard wiederherstellen** verlangt einen zweiten Klick und schreibt dann sofort die Standardwerte der Tabelle zurück. Zahlenfelder werden beim Verlassen oder mit Enter gerundet und auf den erlaubten Bereich begrenzt (ein leeres Feld setzt den gespeicherten Wert nicht auf 0).
+
+Das Formular ist in „Ausgabeformat & -qualität / Anzahl & Grenzen / Erweitert“ gegliedert: das Format ist eine Segmentauswahl PNG / JPEG / WebP, die Qualität ein Regler von 0.1–1 (bei PNG durch einen Verlustfrei-Hinweis ersetzt), Zahlenfelder zeigen ihren Bereich daneben, und „Erweitert“ ist standardmäßig eingeklappt und öffnet sich mit der Markierung „Angepasst“ automatisch, sobald eine erweiterte Option vom Standard abweicht.
 
 Standard ist WebP: WebP bewahrt Transparenz und ist zugleich kompakt; PNG ist verlustfrei; JPEG ist kleiner, komponiert vor dem Codieren aber transparente Pixel auf Weiß. Unterstützt der Browser den gewählten Encoder nicht, wird auf den tatsächlichen Codiertyp zurückgegriffen; ist dieser nicht erkennbar, auf PNG – ohne Formatwechsel bleibt die Konvertierung also bei der Standardausgabe WebP.
 
@@ -160,7 +162,7 @@ Wie viel Platz tatsächlich gespart wird, hängt vom Bildinhalt ab (q=0.92, in K
 
 Fotos sind mit JPEG/WebP rund 82 % kleiner, während UI-Screenshots und Pixelgrafiken mit PNG oft kleiner sind; bei transparenten Bildern sollten Sie JPEG nicht wählen. Umgebung, Methode, Laufzeiten und der Vergleich mit q=0.8 finden Sie in den [vollständigen Messwerten](docs/output-formats.md).
 
-Die Einstellungen werden nur im `localStorage` des aktuellen Browsers gespeichert (Schlüssel `dsh-paste-image.settings.v1`): kein Upload, kein Schreiben in den Host und keine Synchronisierung über Browser oder Profile hinweg. Im privaten Modus oder wenn `localStorage` nicht verfügbar ist, wird auf den Speicher zurückgegriffen und nach dem Neuladen gelten wieder die Standardwerte. Nach dem Speichern ist kein Neuladen nötig – die nächste Einfügeaktion nutzt die neuen Werte.
+Die Einstellungen werden nur im `localStorage` des aktuellen Browsers gespeichert (Schlüssel `dsh-paste-image.settings.v1`): kein Upload, kein Schreiben in den Host und keine Synchronisierung über Browser oder Profile hinweg. Im privaten Modus oder wenn `localStorage` nicht verfügbar ist, wird auf den Speicher zurückgegriffen und nach dem Neuladen gelten wieder die Standardwerte. Nach einer Änderung ist kein Neuladen nötig – die nächste Einfügeaktion nutzt die neuen Werte. Ändert ein anderer Tab desselben Browsers die Einstellungen, gleicht diese Seite sie über das `storage`-Ereignis ab.
 
 ## Einschränkungen
 

@@ -104,14 +104,14 @@ As configurações vivem apenas no `localStorage` do navegador (chave `dsh-paste
 | `maxFiles`       | `8`    | inteiro 1–8             | Máx. de arquivos por lote; acima disso, todo o lote passa sem alteração |
 | `maxSide`        | `4096` | inteiro 512–8192        | Limite do lado maior das imagens convertidas                            |
 | `outputFormat`   | `webp` | `png` / `jpeg` / `webp` | Formato de saída da conversão (PNG se não suportado)                    |
-| `quality`        | `0.92` | 0.1–1 (2 casas)         | Qualidade de codificação JPEG / WebP; desativado no formulário com PNG  |
+| `quality`        | `0.92` | 0.1–1 (2 casas)         | Qualidade de codificação JPEG / WebP; oculto com PNG (sem perdas)       |
 | `convertXpm`     | `true` | booleano                | Converter ou não XPM                                                    |
 | `convertBmp`     | `true` | booleano                | Converter ou não BMP / DIB                                              |
 | `convertSvg`     | `true` | booleano                | Converter ou não SVG                                                    |
 | `convertIco`     | `true` | booleano                | Converter ou não ICO / CUR                                              |
 | `logConversions` | `true` | booleano                | Emitir ou não registros de depuração das conversões                     |
 
-> 💡 **Comportamento do formulário:** os rascunhos ficam no estado do componente e só são gravados ao clicar em "Salvar"; "Restaurar padrões" volta aos valores da tabela.
+> 💡 **Comportamento do formulário:** cada controle salva e aplica na hora, sem botão Salvar, e as alterações ficam apenas neste navegador; “Restaurar padrões” pede um segundo clique e grava de imediato os valores da tabela.
 
 ## 9. Limites e casos não suportados
 

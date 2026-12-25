@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Settings page follow-up: every control now saves and applies immediately — the Save button and draft state are gone; output format is a PNG / JPEG / WebP segmented control, PNG hides the quality slider and shows a lossless note, Advanced opens automatically with a “Customized” badge when any advanced option differs from its default, Restore defaults asks for a second click within four seconds, and number inputs commit and normalise on blur or Enter.
+- Settings page styling now ships as a scoped inline stylesheet (`.dsh-pi-*`) that uses DSH tokens only, adding keyboard focus rings, hover states, reduced-motion support and custom switch/checkbox rendering; all seven dictionaries were updated (added `resetConfirm`, `customized`, `lossless`, `pngLossless`; removed Save/draft strings), and the README, DETAIL and how-it-works docs follow the new behaviour.
+
 ## [0.7.0] - 2026-12-23
 
 ### Changed

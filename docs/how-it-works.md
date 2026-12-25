@@ -80,7 +80,7 @@ document.addEventListener(
 
 [`handle()`](../client.js#L871-L915) 是分发器。它在以下几种情况下提前退出：
 
-- 总开关关闭（`settings.enabled === false`，[第 873 行](../client.js#L873)）：直接返回；监听器不会卸载，保存设置后立即恢复。
+- 总开关关闭（`settings.enabled === false`，[第 873 行](../client.js#L873)）：直接返回；监听器不会卸载，改回开启后立即恢复。
 - 已设置 `event[REROUTED]`（[第 136 行](../client.js#L136)）；一旦设置，插件立即返回。没有这个标志，插件自己的捕获监听器会再次看到自己派发的合成事件，从而递归。
 - 这一批文件数为零，或多于 `settings.maxFiles` 个（默认 8，[`handle()` 第 880 行](../client.js#L880)；配置页可调到 1–8）。这个检查发生在 `preventDefault()` _之前_，所以一次九个图片的批次会整体交给原生路径，而不会被部分转换。
 - 没有任何文件是图片候选（[`isImageCandidate()`](../client.js#L832-L837)）：声明类型必须以 `image/` 开头，或者文件名以 [`IMAGE_EXT`](../client.js#L26) 中的某个扩展名结尾。纯文本粘贴永远不匹配，因此永远不会被处理。
@@ -257,14 +257,13 @@ target.dispatchEvent(event)
 
 ## 12. 模块注册
 
-该文件是包在 IIFE 里的经典脚本。在底部（[第 964–1346 行](../client.js#L964-L1346)）它把自己注册到 DSH 客户端模块加载器：
+该文件是包在 IIFE 里的经典脚本。有 `window.__ModuleLoader__` 时（浏览器/桌面客户端），它在文件底部把插件交给客户端模块加载器：
 
 ```js
 window.__ModuleLoader__.load({
   id: 'dsh-paste-image',
   factory: function (require) {
     // react 只在这里取：Node 测试没有 window，就不会走到这；顶层绝不能 require。
-    // NS / DICTIONARIES / createPage() 等定义在同一工厂内，此处从略。
     var React = null
     try {
       React = require('react')
@@ -274,20 +273,9 @@ window.__ModuleLoader__.load({
     var Page = React ? createPage() : null
     var pageRegistered = false
 
-    function debugUnavailable(error) {
-      // 失败只留一行 debug：既不刷屏也不静默。
-      var msg = error && error.message ? error.message : String(error)
-      console.debug('[dsh-paste-image] settings page unavailable: ' + msg)
-    }
-
-    function registerSettingsPage(slots, locale, effect) {
-      // pageRegistered 保证只注册一次；locale.register 与
-      // slots.inject('plugins.row.config', ...) 都尽量走 effect 作用域。
-    }
-
     return {
-      // 宿主 facade 服务门：只声明 slots，不声明 locale。
-      inject: ['slots'],
+      // cordis guard 只放行 inject 列表里的服务读取：配置页要读 ctx.locale，必须一并声明。
+      inject: ['slots', 'locale'],
       apply: function (ctx) {
         if (!ctx || typeof ctx.effect !== 'function') {
           install()
@@ -296,16 +284,16 @@ window.__ModuleLoader__.load({
         // 先挂监听：粘贴/拖放绝不等待可选的配置页服务。
         ctx.effect(install, 'paste-image')
         if (!Page) return
-        // slots/locale 的读取分别兜住：宿主 guard 下可能抛错，失败只影响配置页。
-        if (hasPageServices(slots, locale)) {
-          registerSettingsPage(slots, locale, effect)
-        } else if (typeof ctx.inject === 'function') {
-          // 服务未就绪：locale 交给 ctx.inject 延迟取，回调到达时再注册；此时粘贴早已可用。
-          ctx.inject(['slots', 'locale'], function (scope) {
-            registerSettingsPage(resolvedSlots, resolvedLocale, resolvedEffect)
-          })
-        } else {
+        var slots = ctx.slots
+        var locale = ctx.locale
+        if (!hasPageServices(slots, locale)) {
           debugUnavailable(new Error('slots/locale service unavailable'))
+          return
+        }
+        try {
+          registerSettingsPage(slots, locale, ctx.effect)
+        } catch (error) {
+          debugUnavailable(error)
         }
       },
     }
@@ -313,11 +301,9 @@ window.__ModuleLoader__.load({
 })
 ```
 
-返回对象里的 `inject: ['slots']` 是**宿主 facade 服务门**，不是阻碍：宿主 cordis-client-runner 的 guard 白名单不含 `slots`/`locale`/`inject`，不声明时 `apply()` 里读 `ctx.slots` 或 `typeof ctx.inject` 会抛错并被空 catch 吞掉，配置页因此从未注册到 `plugins.row.config`（0.4.1 的回归，0.4.2 修复）。只声明 `slots`、不声明 `locale`，避免 `locale` 偶发缺失时 park 整个包。`ctx.effect(install, 'paste-image')` 仍是 `apply` 的第一步，把 paste/drop 监听绑定到插件的 effect 作用域并命名以便诊断；回退的 `install()` 让模块在没有 effect 作用域的环境里仍然可用。
+`inject: ['slots', 'locale']` 是 cordis guard 的服务读取白名单：读取这些服务前必须声明，否则 `ctx.slots` / `ctx.locale` 会被 guard 拦住并抛错。`apply()` 把 `install` 挂进 `ctx.effect` 后立即返回，粘贴/拖放监听不等待配置页；`registerSettingsPage()` 用 `pageRegistered` 保证只注册一次，并把 `locale.register()`、`slots.inject(...)` 与 `slots.register(...)` 放进 `ctx.effect` 回调，服务不可用或注册失败统一经 `debugUnavailable()` 输出一行 `console.debug('[dsh-paste-image] settings page unavailable: ...')`，只影响配置页，绝不影响粘贴。
 
-配置页是纯可选能力：`hasPageServices()` 检查 `Page` 与 `slots`/`locale` 的形状，满足就内联调用 `registerSettingsPage(slots, locale, effect)`——`locale.register(NS, DICTIONARIES)` 与 `slots.inject('plugins.row.config', ...)` → `slots.register(...)`（[第 1266–1280 行](../client.js#L1266-L1280)）；否则用 `ctx.inject(['slots', 'locale'], cb)` 等延迟注入，`pageRegistered` 保证只注册一次。读取服务、注册和注入回调都各自包在 `try/catch` 里，失败统一经 `debugUnavailable()` 输出一行 `console.debug('[dsh-paste-image] settings page unavailable: ...')`（[第 1250–1253 行](../client.js#L1250-L1253)），只影响配置页，绝不影响粘贴。
-
-`factory(require)` 只在工厂内部 `require('react')`，Node 测试没有 `window` 就永远走不到这里，顶层也不会加载 React。Node 测试里没有 `window`，所以整个注册代码块被跳过，文件通过 `module.exports` 导出 [`api`](../client.js#L952-L962) 供测试套件使用。
+`factory(require)` 只在工厂内部 `require('react')`，Node 测试没有 `window` 就永远走不到这里，顶层也不会加载 React。Node 测试里没有 `window`，所以整个注册代码块被跳过，文件底部的 `module.exports = api` 供测试套件使用。
 
 ## 13. 设置与配置页
 
@@ -333,7 +319,7 @@ window.__ModuleLoader__.load({
 
 最终类型以浏览器实际编码结果为准：[`encodedMime()`](../client.js#L738-L741) 读取 `blob.type`（经 MIME 别名映射），只接受 PNG/JPEG/WebP，识别不了就回退 `image/png`；文件名扩展名同样按实际 MIME 取。因此浏览器不支持所选编码器时，得到的是一个标签与字节一致的图片；以实际 `blob.type` 为准，无法识别时回退 PNG，而不是伪装成 JPEG/WebP 的 PNG 数据。
 
-配置页注册在模块加载器的 factory 里：`slots.inject('settings.section', ...)` 注册设置侧栏主入口，`slots.inject('plugins.row.config', ...)` 保留插件页行配置入口，`NS = 'dsh-paste-image:settings'`。`Page` 在 `view === 'summary'` 时返回一行摘要（含启用状态、输出格式与质量），否则渲染表单：头部是标题、实时摘要与主开关；「输出格式与质量」分组里是 1 个下拉框（PNG / JPEG / WebP）、1 个质量滑杆（0.1–1、步进 0.01，选 PNG 时禁用并显示 `—`）和随格式切换的建议文案；「数量与上限」分组里是 2 个数字输入（文件数 1–8、长边 512–8192，旁边标注可调范围）；「高级设置」默认收起，展开后是 4 个格式转换复选框、日志复选框和长说明；底部是保存、恢复默认与状态标签。表单草稿放在 `React.useState` 里，只有点“保存”才调用 `applySettings()`；“恢复默认”只改草稿，保存后才落盘，误触可以反悔。`ctx.locale.register()` 注册七语字典，样式全部使用 `--dsw-alias-*` 变量。Node 测试没有 `window`，factory 不会执行，因此 `require('react')` 只出现在 factory 内部，不影响顶层加载。
+配置页注册在模块加载器的 factory 里：`slots.inject('settings.section', ...)` 注册设置侧栏主入口，`slots.inject('plugins.row.config', ...)` 保留插件页行配置入口，`NS = 'dsh-paste-image:settings'`。`Page` 在 `view === 'summary'` 时返回一行摘要（含启用状态、输出格式与质量），否则渲染表单：头部是标题、实时摘要与主开关；「输出格式与质量」分组里是 PNG / JPEG / WebP 分段选择、随选择切换的建议文案和 0.1–1 质量滑杆（选 PNG 时收起滑杆、改显示无损说明）；「数量与上限」分组里是 2 个数字输入（文件数 1–8、长边 512–8192，旁边标注可调范围，失焦或回车提交）；「高级设置」默认收起，有高级项偏离默认时自动展开并显示「已自定义」标记，展开后是 4 个格式转换复选框、日志复选框和长说明；底部是状态文案与「恢复默认」按钮（第一次点击进入待确认，第二次才写回默认值）。所有控件即改即存，在 `onChange` / 点击时直接调用 `applySettings()`，不再有草稿与保存按钮；`ctx.locale.register()` 注册七语字典，样式通过页面内 `<style>` 注入、全部使用 `--dsw-alias-*` 变量。Node 测试没有 `window`，factory 不会执行，因此 `require('react')` 只出现在 factory 内部，不影响顶层加载。
 
 > 📊 **实测数据：** 这些设置对实际体积的影响另见[输出格式实测](output-formats.md)：照片用 JPEG/WebP 约小 82%，UI 截图用 PNG 往往更小。
 

@@ -104,14 +104,14 @@ Einstellungen liegen ausschließlich im `localStorage` des Browsers (Schlüssel 
 | `maxFiles`       | `8`      | Ganzzahl 1–8             | Max. Dateien pro Stapel; darüber passiert der ganze Stapel unverändert |
 | `maxSide`        | `4096`   | Ganzzahl 512–8192        | Grenze für die längste Seite konvertierter Bilder                      |
 | `outputFormat`   | `webp`   | `png` / `jpeg` / `webp`  | Ausgabeformat der Konvertierung (PNG bei fehlender Unterstützung)      |
-| `quality`        | `0.92`   | 0.1–1 (2 Dezimalstellen) | JPEG / WebP-Kodierqualität; im Formular bei PNG deaktiviert            |
+| `quality`        | `0.92`   | 0.1–1 (2 Dezimalstellen) | JPEG / WebP-Kodierqualität; bei PNG ausgeblendet (verlustfrei)         |
 | `convertXpm`     | `true`   | Boolean                  | XPM konvertieren oder nicht                                            |
 | `convertBmp`     | `true`   | Boolean                  | BMP / DIB konvertieren oder nicht                                      |
 | `convertSvg`     | `true`   | Boolean                  | SVG konvertieren oder nicht                                            |
 | `convertIco`     | `true`   | Boolean                  | ICO / CUR konvertieren oder nicht                                      |
 | `logConversions` | `true`   | Boolean                  | Debug-Protokolle für Konvertierungen ausgeben                          |
 
-> 💡 **Formularverhalten:** Entwürfe liegen im Komponentenzustand; erst der Klick auf „Speichern" schreibt die Einstellungen. „Standard wiederherstellen" setzt die Werte der obigen Tabelle zurück.
+> 💡 **Formularverhalten:** Jedes Steuerelement speichert und gilt sofort – es gibt keine Schaltfläche „Speichern“, die Einstellungen bleiben in diesem Browser; „Standard wiederherstellen“ verlangt einen zweiten Klick und schreibt dann sofort die Standardwerte der Tabelle zurück.
 
 ## 9. Grenzen und nicht unterstützte Fälle
 

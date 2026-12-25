@@ -138,14 +138,16 @@ As configurações do plugin agora ficam em **Configurações → Colar qualquer
 | Máx. de arquivos por colagem | 8      | 1–8; um lote maior é entregue inteiro ao caminho nativo                                                                       |
 | Limite do lado maior (px)    | 4096   | 512–8192; vale apenas para imagens convertidas, o repasse nativo não é redimensionado                                         |
 | Formato de saída             | WebP   | PNG / JPEG / WebP; a codificação usada na saída convertida                                                                    |
-| Qualidade                    | 0.92   | 0.1–1, vale apenas para JPEG / WebP; o campo é desativado com PNG selecionado                                                 |
+| Qualidade                    | 0.92   | 0.1–1, vale apenas para JPEG / WebP; fica oculto com PNG selecionado (sem perdas)                                             |
 | Converter XPM                | Sim    | Desligado, `image/xpm` não é convertido e vai intacto ao canal nativo                                                         |
 | Converter BMP / DIB          | Sim    | Desligado, BMP/DIB (inclusive bytes BMP declarados como PNG) passam intactos                                                  |
 | Converter SVG                | Sim    | Desligado, SVG não é rasterizado e vai intacto ao canal nativo                                                                |
 | Converter ICO / CUR          | Sim    | Desligado, ícones não são convertidos e vão intactos ao canal nativo                                                          |
 | Registrar conversões         | Sim    | Desligado, as linhas `console.debug` `[dsh-paste-image] ...` não são impressas                                                |
 
-> 💡 **Como aplicar:** só o **Salvar** grava e aplica os valores; as alterações no formulário são um rascunho na página e são descartadas ao sair dela. **Restaurar padrões** apenas volta o rascunho aos valores da tabela; clique em Salvar para aplicá-los. Campos numéricos são arredondados e limitados à faixa (limpar um campo não sobrescreve o valor salvo com 0).
+> 💡 **Como aplicar:** cada controle salva e aplica os valores na hora; não há botão Salvar e as alterações ficam salvas apenas neste navegador. **Restaurar padrões** pede um segundo clique e, confirmado, grava de imediato os valores da tabela. Campos numéricos são arredondados e limitados à faixa ao sair do campo ou pressionar Enter (limpar um campo não sobrescreve o valor salvo com 0).
+
+O formulário é dividido em “Formato e qualidade de saída / Quantidade e limites / Avançado”: o formato é um seletor segmentado PNG / JPEG / WebP, a qualidade é um controle de 0.1–1 (substituído por uma nota de sem perdas com PNG), os campos numéricos mostram a faixa ao lado e “Avançado” fica recolhido por padrão, abrindo automaticamente com o selo “Personalizado” quando alguma opção avançada difere do padrão.
 
 WebP é a saída padrão: preserva a transparência e mantém o tamanho pequeno. PNG é sem perdas; JPEG gera arquivos menores, mas compõe pixels transparentes sobre branco antes de codificar. Quando o navegador não consegue codificar o formato escolhido, o plugin usa o tipo que realmente produziu e, se ele não for reconhecido, volta para PNG — a tabela de formatos acima continua descrevendo a saída WebP padrão, a menos que você troque de formato.
 
@@ -160,7 +162,7 @@ O quanto você realmente economiza depende do conteúdo da imagem (q=0.92, taman
 
 JPEG/WebP reduzem fotos em cerca de 82 %, enquanto capturas de interface e pixel art costumam ser menores em PNG; nunca escolha JPEG quando precisar de transparência. Ambiente, método, tempos e a comparação com q=0.8 estão nas [medições completas](docs/output-formats.md).
 
-As configurações ficam apenas no `localStorage` deste navegador, sob a chave `dsh-paste-image.settings.v1`: nada é enviado, nada é gravado no host e nada é sincronizado entre navegadores ou profiles. No modo privado ou quando `localStorage` não está disponível, elas caem para a memória e voltam aos padrões após recarregar. Configurações salvas valem imediatamente — não é preciso recarregar, a próxima colagem já as usa.
+As configurações ficam apenas no `localStorage` deste navegador, sob a chave `dsh-paste-image.settings.v1`: nada é enviado, nada é gravado no host e nada é sincronizado entre navegadores ou profiles. No modo privado ou quando `localStorage` não está disponível, elas caem para a memória e voltam aos padrões após recarregar. As alterações valem imediatamente — não é preciso recarregar, a próxima colagem já as usa. Quando outra aba do mesmo navegador altera as configurações, esta página sincroniza pelo evento `storage` e as colagens seguintes usam os novos valores.
 
 ## Limitações
 

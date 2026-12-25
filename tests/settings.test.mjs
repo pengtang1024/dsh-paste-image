@@ -770,7 +770,12 @@ test('模块加载器把设置侧栏入口注册到 settings.section，label 本
   walk(renderTree(section.component({ close() {} })), (node) => elements.push(node))
   assert.equal(elements.filter((node) => node.type === 'input' && node.props.type === 'number').length, 2)
   assert.equal(elements.filter((node) => node.type === 'input' && node.props.type === 'range').length, 1)
-  assert.equal(elements.filter((node) => node.type === 'button').length, 2)
+  assert.equal(elements.filter((node) => node.type === 'select').length, 0, '输出格式改为分段选择，不再有下拉框')
+  const radios = elements.filter((node) => node.type === 'button' && node.props.role === 'radio')
+  assert.equal(radios.length, 3)
+  assert.equal(radios.filter((node) => node.props['aria-checked'] === true).length, 1)
+  assert.equal(elements.filter((node) => node.type === 'button').length, 5)
+  assert.ok(!elements.some((node) => node.type === 'button' && node.props.key === 'save'), '不再渲染保存按钮')
 })
 
 test('分组标题经过 t() 本地化，不显示原始 group* key', () => {
@@ -781,49 +786,75 @@ test('分组标题经过 t() 本地化，不显示原始 group* key', () => {
   const dictionaries = applied.locales[0].dictionaries
 
   for (const [lang, visible, advanced] of [
-    ['zh', ['输出格式与质量', '数量与上限', '高级设置', '操作'], ['格式转换', '系统']],
-    ['en', ['Output format & quality', 'Count & limits', 'Advanced', 'Actions'], ['Format conversion', 'System']],
+    ['zh', ['输出格式与质量', '数量与上限', '高级设置'], ['格式转换', '系统']],
+    ['en', ['Output format & quality', 'Count & limits', 'Advanced'], ['Format conversion', 'System']],
   ]) {
     const dict = dictionaries[lang]
     const t = (key) => dict[key] || key
+    loaded.api.resetSettings()
     const collapsed = textLeaves(renderTree(Page({ view: 'page', t })))
     for (const title of visible) assert.ok(collapsed.includes(title), `${lang} 必须显示分组标题 ${title}`)
     for (const title of advanced) assert.ok(!collapsed.includes(title), `${lang} 高级设置收起时不显示 ${title}`)
 
-    const opened = applyPlugin(loaded.definition, statefulReact(true))
-    opened.injections.find((entry) => entry.name === 'plugins.row.config').factory()
-    const OpenPage = opened.registrations.find((entry) => entry.meta.name === 'plugins.row.config').component
-    const expanded = textLeaves(renderTree(OpenPage({ view: 'page', t })))
+    // 有高级项偏离默认时自动展开，标题与子分节随之出现。
+    loaded.api.applySettings({ convertSvg: false })
+    const expanded = textLeaves(renderTree(Page({ view: 'page', t })))
     for (const title of advanced) assert.ok(expanded.includes(title), `${lang} 展开后必须显示 ${title}`)
 
-    for (const key of [
-      'groupSwitch',
-      'groupLimits',
-      'groupOutput',
-      'groupAdvanced',
-      'groupConvert',
-      'groupSystem',
-      'groupActions',
-    ]) {
+    for (const key of ['groupLimits', 'groupOutput', 'groupAdvanced', 'groupConvert', 'groupSystem']) {
       assert.ok(!collapsed.includes(key) && !expanded.includes(key), `${lang} 分组标题不得出现原始 key ${key}`)
     }
   }
+  loaded.api.resetSettings()
 })
 
-test('主按钮前景色使用与 DSH 原生一致的令牌，背景仍用主按钮填充令牌', () => {
+test('样式全部使用 DSH 令牌且没有硬编码颜色，分段选择有选中态', () => {
   const loaded = loadPlugin()
   const applied = applyPlugin(loaded.definition, createReactStub())
   applied.injections.find((entry) => entry.name === 'plugins.row.config').factory()
   const Page = applied.registrations.find((entry) => entry.meta.name === 'plugins.row.config').component
   const elements = []
   walk(renderTree(Page({ view: 'page', t: (key) => key })), (node) => elements.push(node))
-  const buttons = elements.filter((node) => node.type === 'button')
 
-  const primary = buttons.find((node) => node.props.key === 'save')
-  assert.ok(primary, 'save 按钮必须存在')
-  assert.equal(primary.props.style.color, 'var(--dsw-alias-label-primary-foreground)')
-  assert.equal(primary.props.style.background, 'var(--dsw-alias-button-primary-fill)')
-  assert.ok(!JSON.stringify(primary.props.style).includes('--dsw-alias-label-on-color'))
+  const styleNode = elements.find((node) => node.type === 'style')
+  assert.ok(styleNode, '设置页必须自带作用域样式')
+  const css = flattenText(styleNode)
+  assert.ok(css.length > 500, '样式表必须包含完整设置页规则')
+  for (const token of [
+    '--dsw-alias-bg-layer-1',
+    '--dsw-alias-bg-layer-2',
+    '--dsw-alias-border-l1',
+    '--dsw-alias-border-l2',
+    '--dsw-alias-label-primary',
+    '--dsw-alias-label-secondary',
+    '--dsw-alias-label-tertiary',
+    '--dsw-alias-brand-primary',
+    '--dsw-alias-button-primary-fill',
+    '--dsw-alias-label-primary-foreground',
+    '--dsw-alias-state-success-primary',
+    '--dsw-alias-state-error-primary',
+    '--dsw-radius-md',
+    '--dsw-radius-sm',
+  ]) {
+    assert.ok(css.includes('var(' + token + ')'), '样式必须使用 DSH 令牌 ' + token)
+  }
+  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/i, '样式不得硬编码十六进制颜色')
+  assert.doesNotMatch(css, /\b(?:rgb|rgba|hsl|hsla)\(/i, '样式不得硬编码 rgb/hsl 颜色')
+  assert.ok(
+    css.includes('.dsh-pi-seg-opt[aria-checked="true"]{background:var(--dsw-alias-button-primary-fill)'),
+    '选中态使用主按钮填充令牌',
+  )
+
+  const radios = elements.filter((node) => node.type === 'button' && node.props.role === 'radio')
+  assert.deepEqual(
+    radios.map((node) => node.props.children[0]),
+    ['PNG', 'JPEG', 'WebP'],
+  )
+  assert.deepEqual(
+    radios.map((node) => node.props['aria-checked']),
+    [false, false, true],
+  )
+  assert.equal(radios[2].props.className, 'dsh-pi-seg-opt')
 })
 
 test('summary 视图输出单行状态字符串并带上输出格式', () => {
@@ -853,10 +884,16 @@ test('summary 视图输出单行状态字符串并带上输出格式', () => {
   assert.ok(!jpeg.includes('\n'), 'summary 必须是单行')
   assert.match(jpeg, /JPEG/)
   assert.doesNotMatch(jpeg, /WebP/)
+
+  loaded.api.applySettings({ outputFormat: 'png' })
+  const png = flattenText(renderTree(Page({ view: 'summary', t })))
+  assert.match(png, /PNG/)
+  assert.match(png, /lossless/, 'PNG 摘要显示无损而不是质量百分比')
+  assert.doesNotMatch(png, /%/, 'PNG 摘要不带质量百分比')
   loaded.api.resetSettings()
 })
 
-test('page 视图渲染主开关、2 个数字、1 个滑杆、1 个下拉与 2 个按钮，高级设置展开后 6 个复选框', () => {
+test('page 视图默认渲染主开关、2 个数字、格式分段与质量滑杆，高级设置默认收起', () => {
   const loaded = loadPlugin()
   const applied = applyPlugin(loaded.definition, createReactStub())
   applied.injections.find((entry) => entry.name === 'plugins.row.config').factory()
@@ -864,14 +901,16 @@ test('page 视图渲染主开关、2 个数字、1 个滑杆、1 个下拉与 2 
   const t = (key) => key
 
   loaded.api.resetSettings()
-  const elements = []
-  walk(renderTree(Page({ view: 'page', t })), (node) => elements.push(node))
-
+  const collect = () => {
+    const nodes = []
+    walk(renderTree(Page({ view: 'page', t })), (node) => nodes.push(node))
+    return nodes
+  }
+  const elements = collect()
   const inputsOf = (nodes, type) => nodes.filter((node) => node.type === 'input' && node.props.type === type)
   const checkboxes = inputsOf(elements, 'checkbox')
   const numbers = inputsOf(elements, 'number')
   const ranges = inputsOf(elements, 'range')
-  const selects = elements.filter((node) => node.type === 'select')
   const buttons = elements.filter((node) => node.type === 'button')
 
   // 高级设置默认收起：主开关是唯一默认可见的复选框。
@@ -879,8 +918,8 @@ test('page 视图渲染主开关、2 个数字、1 个滑杆、1 个下拉与 2 
   assert.equal(checkboxes[0].props.checked, true)
   assert.equal(numbers.length, 2)
   assert.equal(ranges.length, 1)
-  assert.equal(selects.length, 1)
-  assert.equal(buttons.length, 2)
+  assert.equal(elements.filter((node) => node.type === 'select').length, 0)
+  assert.equal(buttons.length, 5)
 
   assert.deepEqual(
     numbers.map((node) => node.props.value),
@@ -902,57 +941,62 @@ test('page 视图渲染主开关、2 个数字、1 个滑杆、1 个下拉与 2 
     numbers.map((node) => node.props.title),
     ['1–8', '512–8192'],
   )
+  assert.equal(typeof numbers[0].props.onBlur, 'function', '数字框失焦提交')
+  assert.equal(typeof numbers[0].props.onKeyDown, 'function', '数字框回车提交')
 
-  // 干净状态：保存按钮禁用，也没有未保存提示。
-  const save = buttons.find((node) => node.props.key === 'save')
-  assert.equal(save.props.disabled, true)
-  assert.ok(!flattenText(renderTree(Page({ view: 'page', t }))).includes(t('unsaved')))
-
-  assert.equal(selects[0].props.value, 'webp')
-  const options = []
-  walk(selects[0], (node) => {
-    if (node.type === 'option') options.push(node)
-  })
+  // 保存按钮已移除：所有按钮都是 type=button，没有 key=save。
+  assert.ok(!buttons.some((node) => node.props.key === 'save'), '不再渲染保存按钮')
+  assert.ok(
+    buttons.every((node) => node.props.type === 'button'),
+    '所有按钮显式声明 type=button',
+  )
+  const radios = buttons.filter((node) => node.props.role === 'radio')
+  assert.equal(radios.length, 3)
   assert.deepEqual(
-    options.map((node) => node.props.value),
-    ['png', 'jpeg', 'webp'],
+    radios.map((node) => node.props['aria-checked']),
+    [false, false, true],
   )
 
-  // 质量走滑杆：默认 WebP 可编辑；PNG 无损才禁用并显示占位符，JPEG/WebP 都启用。
-  const readoutText = () => {
-    const nodes = []
-    walk(renderTree(Page({ view: 'page', t })), (node) => nodes.push(node))
-    const readout = nodes.find((node) => node.props && node.props.style && node.props.style.minWidth === '38px')
-    return flattenText(readout)
-  }
+  // 质量走滑杆：默认 WebP 可编辑并显示百分比。
   assert.equal(ranges[0].props.value, 0.92)
   assert.equal(ranges[0].props.min, 0.1)
   assert.equal(ranges[0].props.max, 1)
   assert.equal(ranges[0].props.step, 0.01)
-  assert.equal(ranges[0].props.disabled, false)
-  assert.equal(readoutText(), '92%')
+  assert.equal(ranges[0].props.disabled, undefined, 'WebP 质量滑杆不应被禁用')
+  const readout = elements.find((node) => node.props && node.props.className === 'dsh-pi-readout')
+  assert.equal(flattenText(readout), '92%')
 
+  // PNG 无损：不渲染被禁用的质量滑杆，改为一句无损说明。
   loaded.api.applySettings({ outputFormat: 'png' })
-  const pngElements = []
-  walk(renderTree(Page({ view: 'page', t })), (node) => pngElements.push(node))
-  assert.equal(inputsOf(pngElements, 'range')[0].props.disabled, true)
-  assert.equal(readoutText(), '—')
+  const pngElements = collect()
+  assert.equal(inputsOf(pngElements, 'range').length, 0, 'PNG 无损时不渲染质量滑杆')
+  const pngLeaves = textLeaves(pngElements)
+  assert.ok(pngLeaves.includes('pngLossless'), 'PNG 下显示无损说明')
+  assert.ok(!pngLeaves.includes('qualityHint'), 'PNG 下不显示质量滑杆文案')
+  assert.equal(
+    pngElements.find((node) => node.props && node.props.className === 'dsh-pi-readout'),
+    undefined,
+  )
 
-  loaded.api.applySettings({ outputFormat: 'jpeg' })
-  const jpegElements = []
-  walk(renderTree(Page({ view: 'page', t })), (node) => jpegElements.push(node))
-  assert.equal(inputsOf(jpegElements, 'range').length, 1)
-  assert.equal(inputsOf(jpegElements, 'range')[0].props.disabled, false)
+  // JPEG/WebP 都重新显示质量滑杆，且不被禁用。
+  for (const format of ['jpeg', 'webp']) {
+    loaded.api.applySettings({ outputFormat: format })
+    const nodes = collect()
+    assert.equal(inputsOf(nodes, 'range').length, 1, format + ' 必须显示质量滑杆')
+    assert.equal(inputsOf(nodes, 'range')[0].props.disabled, undefined, format + ' 质量滑杆不得被禁用')
+    assert.ok(textLeaves(nodes).includes('qualityHint'), format + ' 显示质量说明')
+  }
 
-  // 高级设置展开后 6 个复选框全部出现，默认全开。
-  const opened = applyPlugin(loaded.definition, statefulReact(true))
-  opened.injections.find((entry) => entry.name === 'plugins.row.config').factory()
-  const OpenPage = opened.registrations.find((entry) => entry.meta.name === 'plugins.row.config').component
-  const openElements = []
-  walk(renderTree(OpenPage({ view: 'page', t })), (node) => openElements.push(node))
+  // 高级设置默认收起；只要有高级项偏离默认，就默认展开并标出「已自定义」。
+  loaded.api.applySettings({ outputFormat: 'webp', convertSvg: false })
+  const openElements = collect()
   const openCheckboxes = inputsOf(openElements, 'checkbox')
-  assert.equal(openCheckboxes.length, 6)
-  assert.equal(openCheckboxes.filter((node) => node.props.checked).length, 6)
+  assert.equal(openCheckboxes.length, 6, '展开后 6 个复选框')
+  assert.equal(openCheckboxes.filter((node) => node.props.checked).length, 5, 'convertSvg 关闭后其余保持开启')
+  const toggle = openElements.find((node) => node.type === 'button' && node.props.className === 'dsh-pi-adv-toggle')
+  assert.equal(toggle.props['aria-expanded'], true)
+  assert.ok(textLeaves(openElements).includes('customized'))
+  assert.ok(textLeaves(openElements).includes('formatHint'))
   loaded.api.resetSettings()
 })
 
@@ -988,7 +1032,7 @@ test('zh/en 字典包含求 star 文案，页面从字典取词而非显示原�
   }
 })
 
-test('求 star 外链指向仓库，target/rel 正确且不是表单控件', () => {
+test('求 star 外链指向仓库，target/rel 正确且位于页尾', () => {
   const loaded = loadPlugin()
   const applied = applyPlugin(loaded.definition, createReactStub())
   applied.injections.find((entry) => entry.name === 'plugins.row.config').factory()
@@ -1002,38 +1046,13 @@ test('求 star 外链指向仓库，target/rel 正确且不是表单控件', () 
   assert.equal(links[0].props.target, '_blank')
   assert.equal(links[0].props.rel, 'noopener noreferrer')
 
-  // 求 star 入口只用 span/a，不引入任何新控件：数量与类型维持原样。
+  // 求 star 入口只用 span/a，不引入任何新控件。
   assert.equal(elements.filter((node) => node.type === 'input' && node.props.type === 'checkbox').length, 1)
   assert.equal(elements.filter((node) => node.type === 'input' && node.props.type === 'number').length, 2)
   assert.equal(elements.filter((node) => node.type === 'input' && node.props.type === 'range').length, 1)
-  assert.equal(elements.filter((node) => node.type === 'select').length, 1)
-  assert.equal(elements.filter((node) => node.type === 'button').length, 2)
+  assert.equal(elements.filter((node) => node.type === 'select').length, 0)
+  assert.equal(elements.filter((node) => node.type === 'button').length, 5)
 })
-
-// 支持预置高级设置展开态的 React stub：只覆盖第 6 个 useState（advancedOpen）。
-// SettingsForm 的 hook 顺序固定为 saved / draft / status / hovered / focused / advancedOpen。
-function statefulReact(initialAdvancedOpen) {
-  const react = createReactStub()
-  let call = 0
-  react.useState = (value) => {
-    const at = call++
-    const resolved = at === 5 ? initialAdvancedOpen : typeof value === 'function' ? value() : value
-    return [resolved, () => {}]
-  }
-  return react
-}
-
-// 预置「已改动但未保存」的草稿：只覆盖第 2 个 useState（draft）。
-function dirtyReact(patch) {
-  const react = createReactStub()
-  let call = 0
-  react.useState = (value) => {
-    const at = call++
-    const base = typeof value === 'function' ? value() : value
-    return [at === 1 ? { ...base, ...patch } : base, () => {}]
-  }
-  return react
-}
 
 test('高级设置默认收起，展开后长说明与格式转换全部可达', () => {
   const loaded = loadPlugin()
@@ -1045,6 +1064,7 @@ test('高级设置默认收起，展开后长说明与格式转换全部可达',
   for (const lang of ['zh', 'en']) {
     const dict = dictionaries[lang]
     const t = (key) => dict[key] || key
+    loaded.api.resetSettings()
     const collapsed = []
     walk(renderTree(Page({ view: 'page', t })), (node) => collapsed.push(node))
     const collapsedJson = JSON.stringify(collapsed)
@@ -1054,27 +1074,27 @@ test('高级设置默认收起，展开后长说明与格式转换全部可达',
     assert.ok(!collapsedJson.includes(dict.convertXpm), lang + ' 默认不应常驻格式转换开关')
     assert.ok(collapsedJson.includes(dict.qualityHint), lang + ' 质量说明应常驻在滑杆旁')
 
-    const toggle = collapsed.find((node) => node.props && node.props.role === 'button')
+    const toggle = collapsed.find((node) => node.type === 'button' && node.props.className === 'dsh-pi-adv-toggle')
     assert.ok(toggle, lang + ' 必须有一个高级设置展开入口')
     assert.equal(toggle.props['aria-expanded'], false, lang + ' 默认必须收起')
     assert.ok(flattenText(toggle).includes(dict.moreHints), lang + ' 收起时显示详情文案')
 
-    const opened = applyPlugin(loaded.definition, statefulReact(true))
-    opened.injections.find((entry) => entry.name === 'plugins.row.config').factory()
-    const OpenPage = opened.registrations.find((entry) => entry.meta.name === 'plugins.row.config').component
+    loaded.api.applySettings({ convertIco: false })
     const expanded = []
-    walk(renderTree(OpenPage({ view: 'page', t })), (node) => expanded.push(node))
+    walk(renderTree(Page({ view: 'page', t })), (node) => expanded.push(node))
     const full = JSON.stringify(expanded)
     for (const key of ['formatHint', 'convertXpm', 'convertBmp', 'convertSvg', 'convertIco', 'logConversions']) {
       assert.ok(full.includes(dict[key]), lang + ' 展开后必须保留 ' + key + ' 文案')
     }
-    const openToggle = expanded.find((node) => node.props && node.props.role === 'button')
+    const openToggle = expanded.find((node) => node.type === 'button' && node.props.className === 'dsh-pi-adv-toggle')
     assert.equal(openToggle.props['aria-expanded'], true, lang + ' 展开后 aria-expanded 必须为 true')
     assert.ok(flattenText(openToggle).includes(dict.lessHints), lang + ' 展开后应显示收起')
+    assert.ok(full.includes(dict.customized), lang + ' 有高级项被改动后显示已自定义标记')
   }
+  loaded.api.resetSettings()
 })
 
-test('布局契约：卡片内边距、发丝线分区、范围标注与 star 行', () => {
+test('布局契约：样式注入、分区发丝线、主开关轨道、范围标注与页尾结构', () => {
   const loaded = loadPlugin()
   const applied = applyPlugin(loaded.definition, createReactStub())
   applied.injections.find((entry) => entry.name === 'plugins.row.config').factory()
@@ -1082,24 +1102,37 @@ test('布局契约：卡片内边距、发丝线分区、范围标注与 star �
   const elements = []
   walk(renderTree(Page({ view: 'page', t: (key) => key })), (node) => elements.push(node))
 
-  const page = elements.find((node) => node.props && node.props.style && node.props.style.padding === '14px 16px 12px')
-  assert.ok(page, '外层容器必须使用紧凑的内边距')
-  assert.equal(page.props.style.lineHeight, '20px')
-  const rows = elements.filter((node) => node.props && node.props.style && node.props.style.minHeight === '28px')
-  assert.ok(rows.length >= 4, '格式、质量、限制行与按钮行须保持 28px 行高')
+  const page = elements.find((node) => node.props && node.props.className === 'dsh-pi-page')
+  assert.ok(page, '外层容器使用 dsh-pi-page 样式')
+  const css = flattenText(elements.find((node) => node.type === 'style'))
+  assert.ok(/\.dsh-pi-page\{[^}]*padding:16px 18px 12px/.test(css), '卡片保留紧凑内边距')
+  assert.ok(/\.dsh-pi-section\{[^}]*border-top:1px solid var\(--dsw-alias-border-l1\)/.test(css), '分区顶部使用发丝线')
+  assert.ok(/\.dsh-pi-row\{[^}]*min-height:28px/.test(css), '行高保持 28px')
+  assert.ok(/\.dsh-pi-track\{[^}]*width:34px/.test(css), '主开关轨道宽 34px')
+  assert.ok(/\.dsh-pi-range\{[^}]*accent-color:var\(--dsw-alias-brand-primary\)/.test(css), '滑杆沿用品牌色')
+  assert.ok(css.includes('@media (prefers-reduced-motion: reduce)'), '尊重减少动效偏好')
 
   const starRow = elements.find((node) => node.props && node.props.key === 'star')
-  assert.equal(starRow.props.style.paddingTop, '8px', 'star 行与表单之间用留白分隔')
-  assert.ok(starRow.props.style.borderTop, 'star 行上必须有发丝线')
+  assert.ok(starRow, 'star 行保留')
+  assert.equal(starRow.props.className, 'dsh-pi-star')
+  assert.ok(/\.dsh-pi-star\{[^}]*border-top:1px solid var\(--dsw-alias-border-l1\)/.test(css), 'star 行上方有发丝线')
   const link = elements.find((node) => node.type === 'a')
-  assert.equal(link.props.style.cursor, 'pointer', 'star 外链须保持可点击的光标反馈')
+  assert.equal(link.props.className, 'dsh-pi-star-link')
+  assert.ok(/\.dsh-pi-star-link\{[^}]*cursor:pointer/.test(css), 'star 外链保持可点击光标')
+  assert.ok(/\.dsh-pi-star-link:hover\{[^}]*text-decoration:underline/.test(css))
 
   const leaves = textLeaves(renderTree(Page({ view: 'page', t: (key) => key })))
   for (const range of ['1–8', '512–8192']) assert.ok(leaves.includes(range), '数字输入必须标注可调范围 ' + range)
   assert.ok(
-    elements.some((node) => node.props && node.props.style && node.props.style.width === '34px'),
-    '主开关必须使用 34px 的轨道',
+    elements.some((node) => node.props && node.props.className === 'dsh-pi-switch'),
+    '主开关使用 dsh-pi-switch',
   )
+  assert.ok(elements.some((node) => node.props && node.props.className === 'dsh-pi-track'))
+  const footer = elements.find((node) => node.props && node.props.className === 'dsh-pi-footer')
+  assert.ok(footer, '页脚操作行保留')
+  const status = elements.find((node) => node.props && node.props.role === 'status')
+  assert.ok(status, '页脚必须有 status 区域')
+  assert.equal(status.props['aria-live'], 'polite')
 })
 
 test('apply(ctx) 在没有 slots/locale 时仍立即安装 paste/drop 监听', () => {
@@ -1242,6 +1275,7 @@ function boundPage(applied, react) {
 }
 
 // 只收集文本叶子，不把 React 节点的 props.key 元数据误判成「原始 key 泄漏」。
+// 作用域样式表（<style>）不是界面文案，整段跳过。
 function textLeaves(node, out = []) {
   if (node === null || node === undefined) return out
   if (typeof node === 'string' || typeof node === 'number') {
@@ -1252,7 +1286,10 @@ function textLeaves(node, out = []) {
     node.forEach((child) => textLeaves(child, out))
     return out
   }
-  if (typeof node === 'object' && node.props) textLeaves(node.props.children, out)
+  if (typeof node === 'object' && node.props) {
+    if (node.type === 'style') return out
+    textLeaves(node.props.children, out)
+  }
   return out
 }
 
@@ -1277,10 +1314,19 @@ test('设置页字典覆盖插件全部七语，各语 key 集合一致、无空
   }
   // 每语与 zh 至少在若干核心文案上确实不同，防止「复制英文了事」。
   for (const lang of SUPPORTED_LOCALES.filter((code) => code !== 'zh')) {
-    const diffs = ['groupOutput', 'enabled', 'save', 'starPrompt'].filter(
+    const diffs = ['groupOutput', 'enabled', 'reset', 'starPrompt'].filter(
       (key) => dictionaries[lang][key] !== dictionaries.zh[key],
     )
     assert.equal(diffs.length, 4, lang + ' 核心文案必须与 zh 有实际差异')
+  }
+  // 即时生效改版新增的文案七语齐备，已下线的保存/草稿文案清理干净。
+  for (const key of ['resetConfirm', 'customized', 'lossless', 'pngLossless']) {
+    assert.ok(key in dictionaries.zh, 'zh 字典必须提供新文案 key ' + key)
+  }
+  for (const removed of ['save', 'unsaved', 'groupActions']) {
+    for (const lang of SUPPORTED_LOCALES) {
+      assert.ok(!(removed in dictionaries[lang]), lang + ' 字典不得残留已下线 key ' + removed)
+    }
   }
 })
 
@@ -1327,11 +1373,9 @@ test('多语页面渲染：文案全部来自当前语言字典，无原始 key 
     const dict = applied.locales[0].dictionaries[lang]
     const leaves = textLeaves(renderTree(page.Page({ view: 'page', t: page.t })))
 
-    // 展开长说明，覆盖 formatHint / qualityHint / 收起入口等全部文案。
-    const opened = applyPlugin(loaded.definition, statefulReact(true), { activeLocale: lang })
-    const openPage = boundPage(opened)
-    opened.setLocale(lang)
-    const openLeaves = textLeaves(renderTree(openPage.Page({ view: 'page', t: openPage.t })))
+    // 制造一个偏离默认的高级项，触发展开以覆盖 formatHint / 格式转换等全部文案。
+    loaded.api.applySettings({ convertSvg: false })
+    const openLeaves = textLeaves(renderTree(page.Page({ view: 'page', t: page.t })))
     const all = [...leaves, ...openLeaves]
 
     for (const key of [
@@ -1341,7 +1385,6 @@ test('多语页面渲染：文案全部来自当前语言字典，无原始 key 
       'groupAdvanced',
       'groupConvert',
       'groupSystem',
-      'groupActions',
       'enabled',
       'maxFiles',
       'maxSide',
@@ -1357,11 +1400,11 @@ test('多语页面渲染：文案全部来自当前语言字典，无原始 key 
       'convertSvg',
       'convertIco',
       'logConversions',
-      'save',
       'reset',
       'note',
       'starPrompt',
       'starLink',
+      'customized',
     ]) {
       assert.ok(all.includes(dict[key]), lang + ' 页面必须显示 ' + key + ' 的本地化文案')
     }
@@ -1398,7 +1441,7 @@ test('summary 单行在多语下跟随 active locale，enabled/disabled 与格�
   loaded.api.resetSettings()
 })
 
-test('切换 active locale 后控件结构、取值、disabled 与外链零退化', () => {
+test('切换 active locale 后控件结构、取值与状态零退化', () => {
   const loaded = loadPlugin()
   const applied = applyPlugin(loaded.definition, createReactStub())
   const page = boundPage(applied)
@@ -1415,8 +1458,9 @@ test('切换 active locale 后控件结构、取值、disabled 与外链零退�
       ranges: elements
         .filter((n) => n.type === 'input' && n.props.type === 'range')
         .map((n) => [String(n.props.value), n.props.min, n.props.max, n.props.step, n.props.disabled]),
-      selects: elements.filter((n) => n.type === 'select').map((n) => n.props.value),
-      options: elements.filter((n) => n.type === 'option').map((n) => n.props.value),
+      radios: elements
+        .filter((n) => n.type === 'button' && n.props.role === 'radio')
+        .map((n) => [n.props.children[0], n.props['aria-checked']]),
       buttons: elements.filter((n) => n.type === 'button').length,
       links: elements.filter((n) => n.type === 'a').map((n) => [n.props.href, n.props.target, n.props.rel]),
     }
@@ -1426,10 +1470,14 @@ test('切换 active locale 后控件结构、取值、disabled 与外链零退�
     zh.numbers.map((n) => n[0]),
     ['8', '4096'],
   )
-  assert.deepEqual(zh.ranges, [['0.92', 0.1, 1, 0.01, false]], '默认 WebP 时质量滑杆应可编辑')
+  assert.deepEqual(zh.ranges, [['0.92', 0.1, 1, 0.01, undefined]], '默认 WebP 时质量滑杆应可编辑')
   assert.equal(zh.checkboxes, 1)
-  assert.equal(zh.buttons, 2)
-  assert.deepEqual(zh.options, ['png', 'jpeg', 'webp'])
+  assert.equal(zh.buttons, 5)
+  assert.deepEqual(zh.radios, [
+    ['PNG', false],
+    ['JPEG', false],
+    ['WebP', true],
+  ])
 
   for (const lang of ['es', 'de', 'ru']) {
     applied.setLocale(lang)
@@ -1495,20 +1543,89 @@ test('输出格式建议随选择切换，且与当前格式一一对应', () =>
   loaded.api.resetSettings()
 })
 
-test('草稿改动后显示未保存状态并启用保存按钮', () => {
+test('控件即改即存：格式、质量、开关与高级项都直接写入设置，无需保存按钮', () => {
   const loaded = loadPlugin()
-  const applied = applyPlugin(loaded.definition, dirtyReact({ maxFiles: 4 }))
+  const applied = applyPlugin(loaded.definition, createReactStub())
   applied.injections.find((entry) => entry.name === 'plugins.row.config').factory()
   const Page = applied.registrations.find((entry) => entry.meta.name === 'plugins.row.config').component
   const dict = applied.locales[0].dictionaries.zh
   const t = (key) => dict[key] || key
-  const elements = []
-  walk(renderTree(Page({ view: 'page', t })), (node) => elements.push(node))
+  const collect = () => {
+    const nodes = []
+    walk(renderTree(Page({ view: 'page', t })), (node) => nodes.push(node))
+    return nodes
+  }
+  const buttonWithText = (nodes, text) => nodes.find((node) => node.type === 'button' && flattenText(node) === text)
+  loaded.api.resetSettings()
 
-  const save = elements.find((node) => node.type === 'button' && node.props.key === 'save')
-  assert.equal(save.props.disabled, false, '有未保存改动时保存按钮必须可用')
-  const leaves = textLeaves(elements)
-  assert.ok(leaves.includes(dict.unsaved), '必须显示未保存提示')
+  // 分段选择：点击 JPEG 立即写入设置，重新渲染后出现对应建议。
+  const radios = collect().filter((node) => node.type === 'button' && node.props.role === 'radio')
+  const jpegButton = buttonWithText(radios, 'JPEG')
+  assert.ok(jpegButton, '必须有 JPEG 分段按钮')
+  assert.equal(jpegButton.props['aria-checked'], false)
+  jpegButton.props.onClick()
+  assert.equal(loaded.api.getSettings().outputFormat, 'jpeg', '点选 JPEG 后设置立即生效')
+  assert.ok(textLeaves(collect()).includes(dict.formatJpegHint), '重新渲染后显示 JPEG 建议')
+
+  // 质量滑杆：onChange 立即写入并保留两位小数。
+  const range = collect().find((node) => node.type === 'input' && node.props.type === 'range')
+  range.props.onChange({ target: { value: '0.5' } })
+  assert.equal(loaded.api.getSettings().quality, 0.5, '拖动滑杆立即保存质量')
+
+  // 主开关：切换立即停用插件。
+  const switchInput = collect().find((node) => node.type === 'input' && node.props.className === 'dsh-pi-switch-input')
+  switchInput.props.onChange({ target: { checked: false } })
+  assert.equal(loaded.api.getSettings().enabled, false, '主开关立即生效')
+
+  // 高级设置：关掉一项后自动展开，勾选复选框立即写回。
+  loaded.api.applySettings({ convertBmp: false })
+  const openNodes = collect()
+  const checkboxes = openNodes.filter((node) => node.type === 'input' && node.props.type === 'checkbox')
+  assert.equal(checkboxes.length, 6)
+  const bmpBox = checkboxes[2]
+  assert.equal(bmpBox.props.checked, false)
+  bmpBox.props.onChange({ target: { checked: true } })
+  assert.equal(loaded.api.getSettings().convertBmp, true, '勾选格式转换立即生效')
+
+  // 不再有任何保存按钮，页脚状态区默认说明即时生效。
+  assert.equal(buttonWithText(openNodes, dict.save), undefined, '页面不得再出现保存按钮')
+  const status = openNodes.find((node) => node.props && node.props.role === 'status')
+  assert.ok(status, '页脚保留 status 区域')
+  assert.equal(flattenText(status), dict.note)
+  assert.ok(!('save' in dict), '词典也已移除保存按钮文案')
+  loaded.api.resetSettings()
+})
+
+test('恢复默认需要二次点击确认，确认后立即写回默认值', () => {
+  const loaded = loadPlugin()
+  const applied = applyPlugin(loaded.definition, createReactStub())
+  applied.injections.find((entry) => entry.name === 'plugins.row.config').factory()
+  const Page = applied.registrations.find((entry) => entry.meta.name === 'plugins.row.config').component
+  const dict = applied.locales[0].dictionaries.zh
+  const t = (key) => dict[key] || key
+
+  loaded.api.applySettings({
+    enabled: false,
+    maxFiles: 2,
+    maxSide: 1024,
+    outputFormat: 'png',
+    quality: 0.4,
+    convertSvg: false,
+    logConversions: false,
+  })
+  const changed = plain(loaded.api.getSettings())
+  const nodes = []
+  walk(renderTree(Page({ view: 'page', t })), (node) => nodes.push(node))
+  const reset = nodes.find((node) => node.type === 'button' && node.props.className === 'dsh-pi-btn')
+  assert.ok(reset, '必须提供恢复默认按钮')
+  assert.equal(flattenText(reset), dict.reset)
+  assert.equal(reset.props['data-armed'], undefined)
+
+  reset.props.onClick()
+  assert.deepEqual(plain(loaded.api.getSettings()), changed, '第一次点击只进入待确认，不改设置')
+  reset.props.onClick()
+  assert.deepEqual(plain(loaded.api.getSettings()), DEFAULTS, '第二次点击立即恢复默认值')
+  assert.ok(dict.resetConfirm.trim().length > 0, '待确认态必须有本地化文案')
 })
 
 test('其它标签页改写设置时同步内存值并通知订阅者，卸载后移除监听', () => {

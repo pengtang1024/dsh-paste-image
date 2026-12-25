@@ -63,7 +63,7 @@
   }
 
   // 布尔值强制布尔化；枚举只认设定值，其余一律回默认；数字先按各自精度取整再夹到区间内，
-  // 非数字（NaN/Infinity/对象）保留原值，这样界面里清空输入框不会把已保存的值打成 0。
+  // 非数字（NaN/Infinity/对象）保留原值，这样界面里清空输入框不会被当成 0 写进设置。
   function sanitizeSettings(patch, base) {
     var next = copySettings(base)
     if (!patch || typeof patch !== 'object') return next
@@ -898,7 +898,7 @@
   }
 
   async function handle(event, data) {
-    // 总开关只停本插件的转换/拦截，不卸载监听：配置页保存后立刻生效，也不影响原生粘贴路径。
+    // 总开关只停本插件的转换/拦截，不卸载监听：配置页更改后立刻生效，也不影响原生粘贴路径。
     if (!settings.enabled) return
     if (!data || event[REROUTED]) return
     // 构造器或真实合成器卡片缺一不可；缺了就 return，让浏览器原生粘贴路径继续。
@@ -1031,13 +1031,12 @@
             groupOutput: '输出格式与质量',
             groupConvert: '格式转换',
             groupSystem: '系统',
-            groupActions: '操作',
             enabled: '启用插件',
             maxFiles: '单次最大文件数',
             maxSide: '长边上限 (px)',
             outputFormat: '输出格式',
             quality: '质量',
-            qualityHint: 'PNG 无损；质量仅对 JPEG / WebP 生效。',
+            qualityHint: '数值越高，画质越好，文件也越大。',
             moreHints: '详情',
             lessHints: '收起',
             formatHint:
@@ -1047,18 +1046,20 @@
             convertSvg: '转换 SVG',
             convertIco: '转换 ICO / CUR',
             logConversions: '控制台转换日志',
-            save: '保存',
             reset: '恢复默认',
+            resetConfirm: '再次点击确认',
             saved: '已保存',
             saveFailed: '保存失败',
-            note: '仅存于本浏览器，保存后立即生效。',
+            note: '更改即时生效，仅保存在此浏览器。',
             starPrompt: '如果这款插件帮到了你，欢迎到 GitHub 点个 star ⭐',
             starLink: '去 dsh-paste-image 点个 star',
             formatPngHint: '无损，适合截图、像素画和需要透明的图；照片通常比 JPEG/WebP 大。',
             formatJpegHint: '有损但体积小，照片首选；不支持透明。',
             formatWebpHint: '体积与透明兼顾，照片和截图都合适；默认推荐。',
-            unsaved: '有未保存的更改',
-            resetDone: '已恢复默认值，保存后生效',
+            resetDone: '已恢复默认值',
+            customized: '已自定义',
+            lossless: '无损',
+            pngLossless: '无损格式，无需设置质量。',
           },
           en: {
             'section.title': 'Paste any image',
@@ -1070,13 +1071,12 @@
             groupOutput: 'Output format & quality',
             groupConvert: 'Format conversion',
             groupSystem: 'System',
-            groupActions: 'Actions',
             enabled: 'Enable plugin',
             maxFiles: 'Max files per paste',
             maxSide: 'Long-edge limit (px)',
             outputFormat: 'Output format',
             quality: 'Quality',
-            qualityHint: 'PNG is lossless; quality applies to JPEG / WebP only.',
+            qualityHint: 'Higher values improve quality and increase file size.',
             moreHints: 'Details',
             lessHints: 'Less',
             formatHint:
@@ -1086,19 +1086,21 @@
             convertSvg: 'Convert SVG',
             convertIco: 'Convert ICO / CUR',
             logConversions: 'Log conversions to console',
-            save: 'Save',
             reset: 'Restore defaults',
+            resetConfirm: 'Click again to confirm',
             saved: 'Saved',
             saveFailed: 'Save failed',
-            note: 'Stored in this browser only; changes apply on save.',
+            note: 'Changes apply immediately and are stored in this browser only.',
             starPrompt: 'If this plugin has been useful, give it a star on GitHub ⭐',
             starLink: 'Star dsh-paste-image on GitHub',
             formatPngHint:
               'Lossless; best for screenshots, pixel art and transparency. Photos are usually larger than JPEG/WebP.',
             formatJpegHint: 'Lossy but small; best for photos. No transparency.',
             formatWebpHint: 'Small files with transparency; good for photos and screenshots. Recommended default.',
-            unsaved: 'Unsaved changes',
-            resetDone: 'Defaults restored; save to apply',
+            resetDone: 'Defaults restored',
+            customized: 'Customized',
+            lossless: 'Lossless',
+            pngLossless: 'Lossless format — no quality to set.',
           },
           es: {
             'section.title': 'Pega cualquier imagen',
@@ -1110,13 +1112,12 @@
             groupOutput: 'Formato y calidad de salida',
             groupConvert: 'Conversión de formato',
             groupSystem: 'Sistema',
-            groupActions: 'Acciones',
             enabled: 'Activar el complemento',
             maxFiles: 'Máximo de archivos por pegado',
             maxSide: 'Límite del lado largo (px)',
             outputFormat: 'Formato de salida',
             quality: 'Calidad',
-            qualityHint: 'PNG es sin pérdida; la calidad solo se aplica a JPEG / WebP.',
+            qualityHint: 'Cuanto mayor sea el valor, mejor será la calidad y mayor el archivo.',
             moreHints: 'Detalles',
             lessHints: 'Ocultar',
             formatHint:
@@ -1126,19 +1127,21 @@
             convertSvg: 'Convertir SVG',
             convertIco: 'Convertir ICO / CUR',
             logConversions: 'Registrar conversiones en la consola',
-            save: 'Guardar',
             reset: 'Restablecer valores',
+            resetConfirm: 'Haz clic de nuevo para confirmar',
             saved: 'Guardado',
             saveFailed: 'Error al guardar',
-            note: 'Se guarda solo en este navegador; los cambios se aplican al guardar.',
+            note: 'Los cambios se aplican al instante y solo se guardan en este navegador.',
             starPrompt: 'Si este complemento te ha resultado útil, dale una estrella en GitHub ⭐',
             starLink: 'Pon una estrella a dsh-paste-image',
             formatPngHint:
               'Sin pérdida; ideal para capturas, pixel art y transparencia. Las fotos suelen pesar más que en JPEG/WebP.',
             formatJpegHint: 'Con pérdida pero ligero; ideal para fotos. Sin transparencia.',
             formatWebpHint: 'Ligero y con transparencia; adecuado para fotos y capturas. Opción recomendada.',
-            unsaved: 'Cambios sin guardar',
-            resetDone: 'Valores predeterminados restaurados; guarda para aplicar',
+            resetDone: 'Valores predeterminados restaurados',
+            customized: 'Personalizado',
+            lossless: 'Sin pérdida',
+            pngLossless: 'Formato sin pérdida: no hay calidad que ajustar.',
           },
           fr: {
             'section.title': "Coller n'importe quelle image",
@@ -1150,13 +1153,12 @@
             groupOutput: 'Format et qualité de sortie',
             groupConvert: 'Conversion de format',
             groupSystem: 'Système',
-            groupActions: 'Actions',
             enabled: 'Activer le plugin',
             maxFiles: 'Nombre max. de fichiers par collage',
             maxSide: 'Limite du grand côté (px)',
             outputFormat: 'Format de sortie',
             quality: 'Qualité',
-            qualityHint: 'PNG est sans perte ; la qualité ne s’applique qu’à JPEG / WebP.',
+            qualityHint: 'Plus la valeur est élevée, meilleure est la qualité et plus le fichier est volumineux.',
             moreHints: 'Détails',
             lessHints: 'Réduire',
             formatHint:
@@ -1166,19 +1168,21 @@
             convertSvg: 'Convertir SVG',
             convertIco: 'Convertir ICO / CUR',
             logConversions: 'Journaliser les conversions dans la console',
-            save: 'Enregistrer',
             reset: 'Rétablir les valeurs par défaut',
+            resetConfirm: 'Cliquez à nouveau pour confirmer',
             saved: 'Enregistré',
             saveFailed: 'Échec de l’enregistrement',
-            note: 'Enregistré uniquement dans ce navigateur ; les changements prennent effet après enregistrement.',
+            note: 'Les modifications s’appliquent immédiatement et sont enregistrées uniquement dans ce navigateur.',
             starPrompt: 'Si ce plugin vous a été utile, attribuez-lui une étoile sur GitHub ⭐',
             starLink: 'Étoiler dsh-paste-image sur GitHub',
             formatPngHint:
               'Sans perte ; idéal pour les captures, le pixel art et la transparence. Les photos sont souvent plus lourdes qu’en JPEG/WebP.',
             formatJpegHint: 'Avec perte mais léger ; idéal pour les photos. Pas de transparence.',
             formatWebpHint: 'Léger avec transparence ; adapté aux photos et aux captures. Choix recommandé.',
-            unsaved: 'Modifications non enregistrées',
-            resetDone: 'Valeurs par défaut rétablies ; enregistrez pour appliquer',
+            resetDone: 'Valeurs par défaut rétablies',
+            customized: 'Personnalisé',
+            lossless: 'Sans perte',
+            pngLossless: 'Format sans perte : aucune qualité à régler.',
           },
           de: {
             'section.title': 'Beliebiges Bild einfügen',
@@ -1190,13 +1194,12 @@
             groupOutput: 'Ausgabeformat & -qualität',
             groupConvert: 'Formatkonvertierung',
             groupSystem: 'System',
-            groupActions: 'Aktionen',
             enabled: 'Plugin aktivieren',
             maxFiles: 'Max. Dateien pro Einfügen',
             maxSide: 'Grenze der langen Kante (px)',
             outputFormat: 'Ausgabeformat',
             quality: 'Qualität',
-            qualityHint: 'PNG ist verlustfrei; die Qualität gilt nur für JPEG / WebP.',
+            qualityHint: 'Höhere Werte verbessern die Qualität und vergrößern die Datei.',
             moreHints: 'Details',
             lessHints: 'Weniger',
             formatHint:
@@ -1206,19 +1209,21 @@
             convertSvg: 'SVG konvertieren',
             convertIco: 'ICO / CUR konvertieren',
             logConversions: 'Konvertierungen in der Konsole protokollieren',
-            save: 'Speichern',
             reset: 'Standardwerte wiederherstellen',
+            resetConfirm: 'Zum Bestätigen erneut klicken',
             saved: 'Gespeichert',
             saveFailed: 'Speichern fehlgeschlagen',
-            note: 'Nur in diesem Browser gespeichert; Änderungen gelten nach dem Speichern.',
+            note: 'Änderungen gelten sofort und werden nur in diesem Browser gespeichert.',
             starPrompt: 'Wenn dieses Plugin hilfreich war, gib ihm auf GitHub einen Stern ⭐',
             starLink: 'dsh-paste-image auf GitHub mit Stern markieren',
             formatPngHint:
               'Verlustfrei; ideal für Screenshots, Pixelart und Transparenz. Fotos sind meist größer als bei JPEG/WebP.',
             formatJpegHint: 'Verlustbehaftet, aber klein; erste Wahl für Fotos. Keine Transparenz.',
             formatWebpHint: 'Klein und transparent; gut für Fotos und Screenshots. Empfohlener Standard.',
-            unsaved: 'Nicht gespeicherte Änderungen',
-            resetDone: 'Standardwerte wiederhergestellt; zum Anwenden speichern',
+            resetDone: 'Standardwerte wiederhergestellt',
+            customized: 'Angepasst',
+            lossless: 'Verlustfrei',
+            pngLossless: 'Verlustfreies Format – keine Qualitätseinstellung nötig.',
           },
           ru: {
             'section.title': 'Вставка любого изображения',
@@ -1230,13 +1235,12 @@
             groupOutput: 'Формат и качество вывода',
             groupConvert: 'Преобразование формата',
             groupSystem: 'Система',
-            groupActions: 'Действия',
             enabled: 'Включить плагин',
             maxFiles: 'Макс. файлов за одну вставку',
             maxSide: 'Предел длинной стороны (px)',
             outputFormat: 'Формат вывода',
             quality: 'Качество',
-            qualityHint: 'PNG без потерь; качество действует только для JPEG / WebP.',
+            qualityHint: 'Чем выше значение, тем лучше качество и больше размер файла.',
             moreHints: 'Подробнее',
             lessHints: 'Свернуть',
             formatHint:
@@ -1246,19 +1250,21 @@
             convertSvg: 'Преобразовать SVG',
             convertIco: 'Преобразовать ICO / CUR',
             logConversions: 'Логировать преобразования в консоли',
-            save: 'Сохранить',
             reset: 'Восстановить значения по умолчанию',
+            resetConfirm: 'Нажмите ещё раз для подтверждения',
             saved: 'Сохранено',
             saveFailed: 'Не удалось сохранить',
-            note: 'Хранится только в этом браузере; изменения применяются после сохранения.',
+            note: 'Изменения вступают в силу сразу и сохраняются только в этом браузере.',
             starPrompt: 'Если плагин оказался полезным, поставьте ему звезду на GitHub ⭐',
             starLink: 'Поставить звезду dsh-paste-image на GitHub',
             formatPngHint:
               'Без потерь; лучше всего для скриншотов, пиксель-арта и прозрачности. Фото обычно тяжелее, чем в JPEG/WebP.',
             formatJpegHint: 'С потерями, но компактно; лучший выбор для фото. Без прозрачности.',
             formatWebpHint: 'Компактно и с прозрачностью; подходит для фото и скриншотов. Рекомендуется по умолчанию.',
-            unsaved: 'Есть несохранённые изменения',
-            resetDone: 'Значения по умолчанию восстановлены; сохраните, чтобы применить',
+            resetDone: 'Значения по умолчанию восстановлены',
+            customized: 'Изменено',
+            lossless: 'Без потерь',
+            pngLossless: 'Формат без потерь — качество настраивать не нужно.',
           },
           pt: {
             'section.title': 'Colar qualquer imagem',
@@ -1270,13 +1276,12 @@
             groupOutput: 'Formato e qualidade de saída',
             groupConvert: 'Conversão de formato',
             groupSystem: 'Sistema',
-            groupActions: 'Ações',
             enabled: 'Ativar o plugin',
             maxFiles: 'Máx. de arquivos por colagem',
             maxSide: 'Limite do lado maior (px)',
             outputFormat: 'Formato de saída',
             quality: 'Qualidade',
-            qualityHint: 'PNG é sem perdas; a qualidade só se aplica a JPEG / WebP.',
+            qualityHint: 'Valores mais altos melhoram a qualidade e aumentam o tamanho do arquivo.',
             moreHints: 'Detalhes',
             lessHints: 'Ocultar',
             formatHint:
@@ -1286,277 +1291,94 @@
             convertSvg: 'Converter SVG',
             convertIco: 'Converter ICO / CUR',
             logConversions: 'Registrar conversões no console',
-            save: 'Salvar',
             reset: 'Restaurar padrões',
+            resetConfirm: 'Clique novamente para confirmar',
             saved: 'Salvo',
             saveFailed: 'Falha ao salvar',
-            note: 'Armazenado apenas neste navegador; as alterações entram em vigor ao salvar.',
+            note: 'As alterações entram em vigor na hora e ficam salvas apenas neste navegador.',
             starPrompt: 'Se este plugin foi útil, dê uma estrela no GitHub ⭐',
             starLink: 'Dar uma estrela ao dsh-paste-image no GitHub',
             formatPngHint:
               'Sem perdas; ideal para capturas, pixel art e transparência. Fotos costumam ficar maiores que em JPEG/WebP.',
             formatJpegHint: 'Com perdas, mas leve; ideal para fotos. Sem transparência.',
             formatWebpHint: 'Leve e com transparência; bom para fotos e capturas. Opção recomendada.',
-            unsaved: 'Alterações não salvas',
-            resetDone: 'Padrões restaurados; salve para aplicar',
+            resetDone: 'Padrões restaurados',
+            customized: 'Personalizado',
+            lossless: 'Sem perdas',
+            pngLossless: 'Formato sem perdas — não há qualidade a ajustar.',
           },
         }
 
         function createPage() {
-          // 设置面板：一张卡片、分区标题、主开关在头部；长说明与格式转换收进「高级设置」。
           // 所有取色与圆角都走 DSH 令牌，不硬编码颜色、不引入依赖。
-          var styles = {
-            summary: { color: 'var(--dsw-alias-label-secondary)', fontSize: '13px', lineHeight: '20px' },
-            page: {
-              display: 'flex',
-              flexDirection: 'column',
-              boxSizing: 'border-box',
-              width: '100%',
-              padding: '14px 16px 12px',
-              border: '1px solid var(--dsw-alias-border-l2)',
-              borderRadius: 'var(--dsw-radius-md)',
-              background: 'var(--dsw-alias-bg-layer-1)',
-              color: 'var(--dsw-alias-label-primary)',
-              fontSize: '13px',
-              lineHeight: '20px',
-            },
-            header: {
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '12px',
-              flexWrap: 'wrap',
-              paddingBottom: '8px',
-            },
-            headerText: { display: 'flex', flexDirection: 'column', gap: '1px', minWidth: '0' },
-            title: { fontSize: '14px', fontWeight: 600 },
-            headerMeta: {
-              color: 'var(--dsw-alias-label-tertiary)',
-              fontSize: '11px',
-              lineHeight: '16px',
-              fontVariantNumeric: 'tabular-nums',
-            },
-            switchRow: {
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              cursor: 'pointer',
-              userSelect: 'none',
-              flexShrink: 0,
-            },
-            switchInput: {
-              position: 'absolute',
-              opacity: 0,
-              width: '1px',
-              height: '1px',
-              margin: '0',
-              pointerEvents: 'none',
-            },
-            track: {
-              position: 'relative',
-              display: 'inline-flex',
-              alignItems: 'center',
-              width: '34px',
-              height: '20px',
-              borderRadius: '999px',
-              background: 'var(--dsw-alias-border-l2)',
-              transition: 'background 160ms ease',
-            },
-            trackOn: {
-              position: 'relative',
-              display: 'inline-flex',
-              alignItems: 'center',
-              width: '34px',
-              height: '20px',
-              borderRadius: '999px',
-              background: 'var(--dsw-alias-brand-primary)',
-              transition: 'background 160ms ease',
-            },
-            knob: {
-              position: 'absolute',
-              left: '2px',
-              width: '16px',
-              height: '16px',
-              borderRadius: '50%',
-              background: 'var(--dsw-alias-bg-layer-1)',
-              transition: 'transform 160ms ease',
-            },
-            knobOn: {
-              position: 'absolute',
-              left: '2px',
-              width: '16px',
-              height: '16px',
-              borderRadius: '50%',
-              background: 'var(--dsw-alias-bg-layer-1)',
-              transform: 'translateX(14px)',
-              transition: 'transform 160ms ease',
-            },
-            switchLabel: { color: 'var(--dsw-alias-label-secondary)', fontSize: '12px' },
-            focusRing: { boxShadow: '0 0 0 2px var(--dsw-alias-brand-primary)' },
-            section: {
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '6px',
-              padding: '10px 0 4px',
-              borderTop: '1px solid var(--dsw-alias-border-l1)',
-            },
-            sectionHead: { display: 'flex', alignItems: 'center', gap: '8px' },
-            sectionTitle: {
-              fontSize: '11px',
-              fontWeight: 600,
-              letterSpacing: '0.05em',
-              color: 'var(--dsw-alias-label-tertiary)',
-            },
-            sectionRule: { flex: '1', height: '1px', background: 'var(--dsw-alias-border-l1)' },
-            row: {
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '12px',
-              flexWrap: 'wrap',
-              minHeight: '28px',
-            },
-            label: { color: 'var(--dsw-alias-label-secondary)', flexShrink: 0 },
-            control: { display: 'inline-flex', alignItems: 'center', gap: '8px', marginLeft: 'auto' },
-            hint: { color: 'var(--dsw-alias-label-tertiary)', fontSize: '11px', lineHeight: '16px' },
-            formatTip: { color: 'var(--dsw-alias-label-secondary)', fontSize: '11px', lineHeight: '16px' },
-            input: {
-              boxSizing: 'border-box',
-              padding: '4px 8px',
-              borderRadius: 'var(--dsw-radius-sm)',
-              border: '1px solid var(--dsw-alias-border-l2)',
-              background: 'var(--dsw-alias-bg-layer-2)',
-              color: 'var(--dsw-alias-label-primary)',
-              fontFamily: 'inherit',
-              fontSize: '13px',
-              lineHeight: '18px',
-            },
-            number: { width: '84px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' },
-            select: { minWidth: '132px' },
-            range: { width: '150px', accentColor: 'var(--dsw-alias-brand-primary)', cursor: 'pointer' },
-            rangeDisabled: { opacity: '0.45', cursor: 'not-allowed' },
-            rangeText: {
-              color: 'var(--dsw-alias-label-tertiary)',
-              fontSize: '11px',
-              fontVariantNumeric: 'tabular-nums',
-            },
-            readout: {
-              minWidth: '38px',
-              textAlign: 'right',
-              color: 'var(--dsw-alias-label-secondary)',
-              fontSize: '12px',
-              fontVariantNumeric: 'tabular-nums',
-            },
-            readoutDisabled: { color: 'var(--dsw-alias-label-tertiary)', opacity: '0.6' },
-            checkRow: { display: 'flex', alignItems: 'center', gap: '7px', cursor: 'pointer', minWidth: '0' },
-            checkGrid: {
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-              gap: '2px 12px',
-            },
-            check: { margin: '0', accentColor: 'var(--dsw-alias-brand-primary)', flexShrink: 0 },
-            advanced: {
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '6px',
-              padding: '10px 0 4px',
-              borderTop: '1px solid var(--dsw-alias-border-l1)',
-            },
-            advancedToggle: {
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '8px',
-              width: '100%',
-              padding: '2px 0',
-              background: 'none',
-              border: 'none',
-              color: 'var(--dsw-alias-label-secondary)',
-              fontFamily: 'inherit',
-              fontSize: '12px',
-              lineHeight: '18px',
-              cursor: 'pointer',
-              borderRadius: 'var(--dsw-radius-sm)',
-            },
-            advancedMore: { color: 'var(--dsw-alias-brand-primary)', fontSize: '11px' },
-            advancedBody: { display: 'flex', flexDirection: 'column', gap: '6px', paddingBottom: '2px' },
-            subhead: {
-              color: 'var(--dsw-alias-label-tertiary)',
-              fontSize: '11px',
-              fontWeight: 600,
-              letterSpacing: '0.04em',
-              paddingTop: '2px',
-            },
-            buttons: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minHeight: '28px' },
-            button: {
-              padding: '5px 14px',
-              borderRadius: 'var(--dsw-radius-sm)',
-              border: '1px solid var(--dsw-alias-border-l2)',
-              background: 'var(--dsw-alias-bg-layer-2)',
-              color: 'var(--dsw-alias-label-primary)',
-              fontFamily: 'inherit',
-              fontSize: '12px',
-              lineHeight: '18px',
-              fontWeight: 500,
-              cursor: 'pointer',
-            },
-            buttonHover: { background: 'var(--dsw-alias-interactive-bg-hover-solid)' },
-            buttonPrimary: {
-              padding: '5px 14px',
-              borderRadius: 'var(--dsw-radius-sm)',
-              border: '1px solid var(--dsw-alias-button-primary-fill)',
-              background: 'var(--dsw-alias-button-primary-fill)',
-              color: 'var(--dsw-alias-label-primary-foreground)',
-              fontFamily: 'inherit',
-              fontSize: '12px',
-              lineHeight: '18px',
-              fontWeight: 600,
-              cursor: 'pointer',
-            },
-            buttonPrimaryHover: {
-              borderColor: 'var(--dsw-alias-button-primary-hover)',
-              background: 'var(--dsw-alias-button-primary-hover)',
-            },
-            buttonDisabled: { opacity: '0.45', cursor: 'not-allowed' },
-            status: {
-              display: 'inline-flex',
-              alignItems: 'center',
-              padding: '2px 8px',
-              borderRadius: '999px',
-              border: '1px solid var(--dsw-alias-border-l1)',
-              background: 'var(--dsw-alias-bg-layer-2)',
-              fontSize: '11px',
-              lineHeight: '16px',
-              fontWeight: 500,
-            },
-            ok: { color: 'var(--dsw-alias-state-success-primary)' },
-            error: { color: 'var(--dsw-alias-state-error-primary)' },
-            pending: { color: 'var(--dsw-alias-label-tertiary)' },
-            note: {
-              color: 'var(--dsw-alias-label-tertiary)',
-              fontSize: '11px',
-              lineHeight: '15px',
-              paddingTop: '2px',
-            },
-            starRow: {
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '8px',
-              flexWrap: 'wrap',
-              paddingTop: '8px',
-              marginTop: '2px',
-              borderTop: '1px solid var(--dsw-alias-border-l1)',
-            },
-            starPrompt: { color: 'var(--dsw-alias-label-tertiary)', fontSize: '11px', lineHeight: '15px' },
-            starLink: {
-              color: 'var(--dsw-alias-brand-primary)',
-              textDecoration: 'none',
-              cursor: 'pointer',
-              fontSize: '11px',
-            },
-          }
-
+          var STYLE_TEXT = [
+            '.dsh-pi-page{display:flex;flex-direction:column;box-sizing:border-box;width:100%;padding:16px 18px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px}',
+            '.dsh-pi-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:10px}',
+            '.dsh-pi-header-text{display:flex;flex-direction:column;gap:2px;min-width:0}',
+            '.dsh-pi-title{font-size:15px;font-weight:600;line-height:22px}',
+            '.dsh-pi-meta{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;font-variant-numeric:tabular-nums}',
+            '.dsh-pi-summary{color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px}',
+            '.dsh-pi-switch{position:relative;display:inline-flex;align-items:center;gap:8px;flex-shrink:0;cursor:pointer;user-select:none;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
+            '.dsh-pi-switch-input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}',
+            '.dsh-pi-track{position:relative;display:inline-flex;align-items:center;width:34px;height:20px;flex-shrink:0;border-radius:999px;background:var(--dsw-alias-border-l2);transition:background 160ms ease}',
+            '.dsh-pi-thumb{position:absolute;left:2px;width:16px;height:16px;border-radius:50%;background:var(--dsw-alias-bg-layer-1);transition:transform 160ms ease}',
+            '.dsh-pi-switch-input:checked+.dsh-pi-track{background:var(--dsw-alias-brand-primary)}',
+            '.dsh-pi-switch-input:checked+.dsh-pi-track .dsh-pi-thumb{transform:translateX(14px)}',
+            '.dsh-pi-switch-input:focus-visible+.dsh-pi-track{box-shadow:0 0 0 2px var(--dsw-alias-bg-layer-1),0 0 0 4px var(--dsw-alias-brand-primary)}',
+            '.dsh-pi-section{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid var(--dsw-alias-border-l1)}',
+            '.dsh-pi-section-title{color:var(--dsw-alias-label-tertiary);font-size:11px;font-weight:600;line-height:16px;letter-spacing:.06em;text-transform:uppercase}',
+            '.dsh-pi-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-height:28px}',
+            '.dsh-pi-label{flex-shrink:0;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px}',
+            '.dsh-pi-control{display:inline-flex;align-items:center;gap:8px;margin-left:auto}',
+            '.dsh-pi-tip{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
+            '.dsh-pi-hint{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}',
+            '.dsh-pi-control>.dsh-pi-hint{min-width:56px}',
+            '.dsh-pi-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-layer-2)}',
+            '.dsh-pi-seg-opt{appearance:none;border:none;padding:4px 16px;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font-family:inherit;font-size:12px;line-height:18px;font-weight:500;cursor:pointer;transition:background 140ms ease,color 140ms ease}',
+            '.dsh-pi-seg-opt:hover{background:var(--dsw-alias-interactive-bg-hover-solid);color:var(--dsw-alias-label-primary)}',
+            '.dsh-pi-seg-opt[aria-checked="true"]{background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground)}',
+            '.dsh-pi-seg-opt[aria-checked="true"]:hover{background:var(--dsw-alias-button-primary-hover);color:var(--dsw-alias-label-primary-foreground)}',
+            '.dsh-pi-seg-opt:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-alias-brand-primary)}',
+            '.dsh-pi-range{width:160px;accent-color:var(--dsw-alias-brand-primary);cursor:pointer}',
+            '.dsh-pi-readout{min-width:36px;text-align:right;color:var(--dsw-alias-label-secondary);font-size:12px;font-variant-numeric:tabular-nums}',
+            '.dsh-pi-input{box-sizing:border-box;padding:5px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:inherit;font-size:13px;line-height:18px;outline:none;transition:border-color 140ms ease,box-shadow 140ms ease}',
+            '.dsh-pi-input:focus{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 2px var(--dsw-alias-brand-primary)}',
+            '.dsh-pi-number{width:88px;text-align:right;font-variant-numeric:tabular-nums;appearance:textfield;-moz-appearance:textfield}',
+            '.dsh-pi-number::-webkit-inner-spin-button,.dsh-pi-number::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}',
+            '.dsh-pi-adv{padding-top:4px;border-top:1px solid var(--dsw-alias-border-l1)}',
+            '.dsh-pi-adv-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;box-sizing:border-box;padding:8px 4px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font-family:inherit;font-size:12px;line-height:18px;cursor:pointer;transition:background 140ms ease}',
+            '.dsh-pi-adv-toggle:hover{background:var(--dsw-alias-interactive-bg-hover-solid)}',
+            '.dsh-pi-adv-toggle:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-alias-brand-primary)}',
+            '.dsh-pi-adv-title{display:inline-flex;align-items:center;gap:8px;font-weight:600}',
+            '.dsh-pi-badge{display:inline-flex;align-items:center;padding:1px 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-tertiary);font-size:10px;line-height:14px;font-weight:500}',
+            '.dsh-pi-adv-more{display:inline-flex;align-items:center;gap:6px;font-size:11px}',
+            '.dsh-pi-adv-more::after{content:"";width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-1px) rotate(45deg);transition:transform 160ms ease}',
+            '.dsh-pi-adv-toggle[aria-expanded="true"] .dsh-pi-adv-more::after{transform:translateY(1px) rotate(-135deg)}',
+            '.dsh-pi-adv-body{display:flex;flex-direction:column;gap:6px;padding:2px 4px 6px}',
+            '.dsh-pi-subhead{padding-top:4px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;font-weight:600;letter-spacing:.04em}',
+            '.dsh-pi-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}',
+            '.dsh-pi-check-row{position:relative;display:flex;align-items:center;gap:7px;min-width:0;cursor:pointer;font-size:12px;line-height:18px}',
+            '.dsh-pi-check-input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}',
+            '.dsh-pi-check-box{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;flex-shrink:0;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);border-radius:4px;background:var(--dsw-alias-bg-layer-1);transition:background 120ms ease,border-color 120ms ease}',
+            '.dsh-pi-check-box::after{content:"";width:4px;height:8px;border-right:1.5px solid var(--dsw-alias-label-primary-foreground);border-bottom:1.5px solid var(--dsw-alias-label-primary-foreground);opacity:0;transform:translateY(-1px) rotate(40deg);transition:opacity 120ms ease}',
+            '.dsh-pi-check-input:checked+.dsh-pi-check-box{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary)}',
+            '.dsh-pi-check-input:checked+.dsh-pi-check-box::after{opacity:1}',
+            '.dsh-pi-check-input:focus-visible+.dsh-pi-check-box{box-shadow:0 0 0 2px var(--dsw-alias-brand-primary)}',
+            '.dsh-pi-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l1)}',
+            '.dsh-pi-footer-note{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}',
+            '.dsh-pi-footer-note.is-ok{color:var(--dsw-alias-state-success-primary)}',
+            '.dsh-pi-footer-note.is-error{color:var(--dsw-alias-state-error-primary)}',
+            '.dsh-pi-btn{appearance:none;padding:5px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:inherit;font-size:12px;line-height:18px;font-weight:500;cursor:pointer;transition:background 140ms ease,border-color 140ms ease,color 140ms ease}',
+            '.dsh-pi-btn:hover{background:var(--dsw-alias-interactive-bg-hover-solid)}',
+            '.dsh-pi-btn:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-alias-brand-primary)}',
+            '.dsh-pi-btn[data-armed="true"]{border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary);background:var(--dsw-alias-bg-layer-1)}',
+            '.dsh-pi-star{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:10px;margin-top:10px;border-top:1px solid var(--dsw-alias-border-l1)}',
+            '.dsh-pi-star-prompt{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}',
+            '.dsh-pi-star-link{color:var(--dsw-alias-brand-primary);font-size:11px;text-decoration:none;cursor:pointer}',
+            '.dsh-pi-star-link:hover{text-decoration:underline}',
+            '@media (prefers-reduced-motion: reduce){.dsh-pi-page *{transition:none!important}}',
+          ].join('')
+          var ADVANCED_KEYS = ['convertXpm', 'convertBmp', 'convertSvg', 'convertIco', 'logConversions']
           var FORMAT_OPTIONS = [
             { value: 'png', label: 'PNG' },
             { value: 'jpeg', label: 'JPEG' },
@@ -1576,37 +1398,30 @@
             return key
           }
 
-          // 脏状态只看设置对象的字段值；键集合固定，顺序不参与比较。
-          function settingsEqual(a, b) {
-            var keys = Object.keys(SETTINGS_DEFAULTS)
-            for (var i = 0; i < keys.length; i++) {
-              if (a[keys[i]] !== b[keys[i]]) return false
-            }
-            return true
+          function hasAdvancedCustom(value) {
+            return ADVANCED_KEYS.some(function (key) {
+              return value[key] !== SETTINGS_DEFAULTS[key]
+            })
           }
 
-          function mergeStyle(base, extra) {
-            var merged = {}
-            Object.keys(base).forEach(function (key) {
-              merged[key] = base[key]
-            })
-            Object.keys(extra || {}).forEach(function (key) {
-              merged[key] = extra[key]
-            })
-            return merged
+          // 头部与插件行共用一行摘要；PNG 无损，没有质量百分比。
+          function summaryText(value, t) {
+            var detail =
+              value.outputFormat === 'png' ? t('lossless') : t('quality') + ' ' + Math.round(value.quality * 100) + '%'
+            return (
+              t(value.enabled ? 'summaryEnabled' : 'summaryDisabled') +
+              ' · ' +
+              formatLabel(value.outputFormat) +
+              ' · ' +
+              detail
+            )
           }
 
-          // 纯展示子组件：不持有 state，只在 SettingsForm 里组合，测试可独立渲染。
           function Section(props) {
             return React.createElement(
               'div',
-              { style: styles.section },
-              React.createElement(
-                'div',
-                { style: styles.sectionHead },
-                React.createElement('span', { style: styles.sectionTitle }, props.title),
-                React.createElement('span', { style: styles.sectionRule }),
-              ),
+              { className: 'dsh-pi-section' },
+              React.createElement('div', { className: 'dsh-pi-section-title' }, props.title),
               props.children,
             )
           }
@@ -1614,7 +1429,7 @@
           function Hint(props) {
             return React.createElement(
               'div',
-              { style: props.tone === 'strong' ? styles.formatTip : styles.hint },
+              { className: props.tone === 'strong' ? 'dsh-pi-tip' : 'dsh-pi-hint' },
               props.children,
             )
           }
@@ -1622,36 +1437,70 @@
           function CheckRow(props) {
             return React.createElement(
               'label',
-              { style: styles.checkRow },
+              { className: 'dsh-pi-check-row' },
               React.createElement('input', {
                 type: 'checkbox',
-                style: styles.check,
+                className: 'dsh-pi-check-input',
                 checked: props.checked === true,
                 onChange: props.onChange,
               }),
+              React.createElement('span', { className: 'dsh-pi-check-box', 'aria-hidden': true }),
               React.createElement('span', null, props.label),
             )
           }
 
-          function NumberRow(props) {
+          // 数字框保留本地文本：输入中途不夹紧，失焦或回车才提交并规范化成合法值。
+          function NumberField(props) {
+            var textState = React.useState(function () {
+              return String(props.value)
+            })
+            var text = textState[0]
+            var setText = textState[1]
+            React.useEffect(
+              function () {
+                setText(String(props.value))
+              },
+              [props.value],
+            )
+            var commit = function () {
+              var raw = text.trim()
+              var parsed = Number(raw)
+              if (raw === '' || !Number.isFinite(parsed)) {
+                setText(String(props.value))
+                return
+              }
+              var applied = props.onCommit(parsed)
+              setText(String(typeof applied === 'number' ? applied : props.value))
+            }
             return React.createElement(
               'label',
-              { style: styles.row },
-              React.createElement('span', { style: styles.label }, props.label),
+              { className: 'dsh-pi-row' },
+              React.createElement('span', { className: 'dsh-pi-label' }, props.label),
               React.createElement(
                 'span',
-                { style: styles.control },
+                { className: 'dsh-pi-control' },
                 React.createElement('input', {
                   type: 'number',
+                  className: 'dsh-pi-input dsh-pi-number',
                   min: props.min,
                   max: props.max,
                   step: props.step,
-                  value: String(props.value),
+                  value: text,
                   title: props.hint,
-                  onChange: props.onChange,
-                  style: mergeStyle(styles.input, styles.number),
+                  onChange: function (event) {
+                    setText(event.target.value)
+                  },
+                  onBlur: commit,
+                  onKeyDown: function (event) {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      commit()
+                    } else if (event.key === 'Escape') {
+                      setText(String(props.value))
+                    }
+                  },
                 }),
-                React.createElement('span', { style: styles.rangeText }, props.hint),
+                React.createElement('span', { className: 'dsh-pi-hint' }, props.hint),
               ),
             )
           }
@@ -1659,179 +1508,214 @@
           function SettingsForm(props) {
             var t = props && typeof props.t === 'function' ? props.t : fallbackText
 
-            var savedState = React.useState(function () {
+            var currentState = React.useState(function () {
               return api.getSettings()
             })
-            var saved = savedState[0]
-            var setSaved = savedState[1]
-
-            var draftState = React.useState(function () {
-              return api.getSettings()
-            })
-            var draft = draftState[0]
-            var setDraft = draftState[1]
+            var current = currentState[0]
+            var setCurrent = currentState[1]
 
             var statusState = React.useState('')
             var status = statusState[0]
             var setStatus = statusState[1]
 
-            var hoverState = React.useState('')
-            var hovered = hoverState[0]
-            var setHovered = hoverState[1]
-
-            var focusState = React.useState('')
-            var focused = focusState[0]
-            var setFocused = focusState[1]
-
-            var advancedState = React.useState(false)
+            // 高级设置里有已改过的项就默认展开，回到页面就能看到改动。
+            var advancedState = React.useState(function () {
+              return hasAdvancedCustom(api.getSettings())
+            })
             var advancedOpen = advancedState[0]
             var setAdvancedOpen = advancedState[1]
 
-            // 其它标签页保存设置时同步：草稿没有本地改动才覆盖，有改动则保留并显示未保存。
+            var resetArmedState = React.useState(false)
+            var resetArmed = resetArmedState[0]
+            var setResetArmed = resetArmedState[1]
+            var resetArmedRef = React.useRef(false)
+
+            // 其它标签页更改设置时同步：即时生效模式下没有草稿，直接采纳。
             React.useEffect(function () {
               return api.subscribeExternalSettings(function (next) {
-                setSaved(next)
-                setDraft(function (current) {
-                  return settingsEqual(current, next) ? next : current
-                })
+                resetArmedRef.current = false
+                setResetArmed(false)
+                setCurrent(next)
+                setStatus('')
               })
             }, [])
 
-            var dirty = !settingsEqual(draft, saved)
-            var qualityDisabled = draft.outputFormat === 'png'
+            // 二次确认只保持四秒，避免下次点「恢复默认」直接误删。
+            React.useEffect(
+              function () {
+                if (!resetArmed || typeof window === 'undefined' || typeof window.setTimeout !== 'function') {
+                  return undefined
+                }
+                var timer = window.setTimeout(function () {
+                  resetArmedRef.current = false
+                  setResetArmed(false)
+                }, 4000)
+                return function () {
+                  window.clearTimeout(timer)
+                }
+              },
+              [resetArmed],
+            )
 
-            var update = function (key, value) {
-              setDraft(function (current) {
-                var next = {}
-                Object.keys(current).forEach(function (name) {
-                  next[name] = current[name]
-                })
-                next[key] = value
+            // 所有控件即改即存：不再有草稿/保存两套状态。
+            var applyPatch = function (patch) {
+              try {
+                var next = api.applySettings(patch)
+                setCurrent(next)
+                setStatus('saved')
+                if (resetArmedRef.current) {
+                  resetArmedRef.current = false
+                  setResetArmed(false)
+                }
                 return next
-              })
-              setStatus('')
+              } catch (error) {
+                setStatus('saveFailed')
+                return current
+              }
             }
 
-            var save = function () {
+            var handleReset = function () {
+              if (!resetArmedRef.current) {
+                resetArmedRef.current = true
+                setResetArmed(true)
+                return
+              }
+              resetArmedRef.current = false
+              setResetArmed(false)
               try {
-                var next = api.applySettings(draft)
-                setDraft(next)
-                setSaved(next)
-                setStatus('saved')
+                var next = api.resetSettings()
+                setCurrent(next)
+                setStatus('resetDone')
               } catch (error) {
                 setStatus('saveFailed')
               }
             }
 
-            // 恢复默认只改草稿，不直接落盘：误触还能反悔，点保存才生效。
-            var reset = function () {
-              setDraft(copySettings(SETTINGS_DEFAULTS))
-              setStatus('resetDone')
-            }
-
-            var statusKey = ''
-            if (status === 'saveFailed' || status === 'resetDone') statusKey = status
-            else if (dirty) statusKey = 'unsaved'
-            else if (status === 'saved') statusKey = 'saved'
-
-            var statusNode = statusKey
-              ? React.createElement(
-                  'span',
-                  {
-                    role: 'status',
-                    'aria-live': 'polite',
-                    style: mergeStyle(
-                      styles.status,
-                      statusKey === 'saveFailed' ? styles.error : statusKey === 'saved' ? styles.ok : styles.pending,
-                    ),
-                  },
-                  t(statusKey),
-                )
-              : null
-
-            var advancedToggle = React.createElement(
-              'div',
-              {
-                role: 'button',
-                tabIndex: 0,
-                'aria-expanded': advancedOpen,
-                style:
-                  focused === 'advanced' ? mergeStyle(styles.advancedToggle, styles.focusRing) : styles.advancedToggle,
-                onClick: function () {
-                  setAdvancedOpen(!advancedOpen)
-                },
-                onKeyDown: function (event) {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    setAdvancedOpen(!advancedOpen)
-                  }
-                },
-                onFocus: function () {
-                  setFocused('advanced')
-                },
-                onBlur: function () {
-                  setFocused('')
-                },
-              },
-              React.createElement('span', null, t('groupAdvanced')),
-              React.createElement(
-                'span',
-                { style: styles.advancedMore },
-                advancedOpen ? t('lessHints') : t('moreHints'),
-              ),
-            )
+            var isPng = current.outputFormat === 'png'
+            var advancedCustom = hasAdvancedCustom(current)
+            var statusText = { saved: t('saved'), resetDone: t('resetDone'), saveFailed: t('saveFailed') }
+            var footerText = statusText[status] || t('note')
+            var statusTone =
+              status === 'saveFailed' ? ' is-error' : status === 'saved' || status === 'resetDone' ? ' is-ok' : ''
 
             var enableSwitch = React.createElement(
               'label',
-              { style: styles.switchRow },
+              { className: 'dsh-pi-switch' },
               React.createElement('input', {
                 type: 'checkbox',
-                checked: draft.enabled === true,
+                className: 'dsh-pi-switch-input',
+                checked: current.enabled === true,
                 onChange: function (event) {
-                  update('enabled', event.target.checked)
+                  applyPatch({ enabled: event.target.checked })
                 },
-                onFocus: function () {
-                  setFocused('enabled')
-                },
-                onBlur: function () {
-                  setFocused('')
-                },
-                style: styles.switchInput,
               }),
               React.createElement(
                 'span',
-                {
-                  'aria-hidden': true,
-                  style: mergeStyle(
-                    draft.enabled ? styles.trackOn : styles.track,
-                    focused === 'enabled' ? styles.focusRing : null,
-                  ),
-                },
-                React.createElement('span', { style: draft.enabled ? styles.knobOn : styles.knob }),
+                { className: 'dsh-pi-track', 'aria-hidden': true },
+                React.createElement('span', { className: 'dsh-pi-thumb' }),
               ),
-              React.createElement('span', { style: styles.switchLabel }, t('enabled')),
+              React.createElement('span', null, t('enabled')),
             )
+
+            var formatSwitch = React.createElement(
+              'div',
+              { className: 'dsh-pi-seg', role: 'radiogroup', 'aria-label': t('outputFormat') },
+              FORMAT_OPTIONS.map(function (option) {
+                return React.createElement(
+                  'button',
+                  {
+                    key: option.value,
+                    type: 'button',
+                    role: 'radio',
+                    className: 'dsh-pi-seg-opt',
+                    'aria-checked': current.outputFormat === option.value,
+                    onClick: function () {
+                      if (current.outputFormat !== option.value) applyPatch({ outputFormat: option.value })
+                    },
+                  },
+                  option.label,
+                )
+              }),
+            )
+
+            var qualityRow = isPng
+              ? React.createElement(Hint, { key: 'pngLossless' }, t('pngLossless'))
+              : [
+                  React.createElement(
+                    'div',
+                    { key: 'qualityRow', className: 'dsh-pi-row' },
+                    React.createElement('span', { className: 'dsh-pi-label' }, t('quality')),
+                    React.createElement(
+                      'span',
+                      { className: 'dsh-pi-control' },
+                      React.createElement('input', {
+                        type: 'range',
+                        className: 'dsh-pi-range',
+                        min: 0.1,
+                        max: 1,
+                        step: 0.01,
+                        value: current.quality,
+                        'aria-label': t('quality'),
+                        onChange: function (event) {
+                          applyPatch({ quality: Number(event.target.value) })
+                        },
+                      }),
+                      React.createElement(
+                        'span',
+                        { className: 'dsh-pi-readout' },
+                        Math.round(current.quality * 100) + '%',
+                      ),
+                    ),
+                  ),
+                  React.createElement(Hint, { key: 'qualityHint' }, t('qualityHint')),
+                ]
+
+            var advancedBody = advancedOpen
+              ? React.createElement(
+                  'div',
+                  { className: 'dsh-pi-adv-body' },
+                  React.createElement('div', { className: 'dsh-pi-subhead' }, t('groupConvert')),
+                  React.createElement(
+                    'div',
+                    { className: 'dsh-pi-checks' },
+                    ['convertXpm', 'convertBmp', 'convertSvg', 'convertIco'].map(function (key) {
+                      return React.createElement(CheckRow, {
+                        key: key,
+                        label: t(key),
+                        checked: current[key] === true,
+                        onChange: function (event) {
+                          var patch = {}
+                          patch[key] = event.target.checked
+                          applyPatch(patch)
+                        },
+                      })
+                    }),
+                  ),
+                  React.createElement('div', { className: 'dsh-pi-subhead' }, t('groupSystem')),
+                  React.createElement(CheckRow, {
+                    key: 'logConversions',
+                    label: t('logConversions'),
+                    checked: current.logConversions === true,
+                    onChange: function (event) {
+                      applyPatch({ logConversions: event.target.checked })
+                    },
+                  }),
+                  React.createElement(Hint, { key: 'formatHint', tone: 'strong' }, t('formatHint')),
+                )
+              : null
 
             return React.createElement(
               'div',
-              { style: styles.page },
+              { className: 'dsh-pi-page' },
+              React.createElement('style', { key: 'styles' }, STYLE_TEXT),
               React.createElement(
                 'div',
-                { key: 'header', style: styles.header },
+                { key: 'header', className: 'dsh-pi-header' },
                 React.createElement(
                   'div',
-                  { style: styles.headerText },
-                  React.createElement('div', { style: styles.title }, t('section.title')),
-                  React.createElement(
-                    'div',
-                    { style: styles.headerMeta },
-                    t(draft.enabled ? 'summaryEnabled' : 'summaryDisabled') +
-                      ' · ' +
-                      formatLabel(draft.outputFormat) +
-                      ' ' +
-                      Math.round(draft.quality * 100) +
-                      '%',
-                  ),
+                  { className: 'dsh-pi-header-text' },
+                  React.createElement('div', { className: 'dsh-pi-title' }, t('section.title')),
+                  React.createElement('div', { className: 'dsh-pi-meta' }, summaryText(current, t)),
                 ),
                 enableSwitch,
               ),
@@ -1839,179 +1723,104 @@
                 Section,
                 { key: 'output', title: t('groupOutput') },
                 React.createElement(
-                  'label',
-                  { style: styles.row },
-                  React.createElement('span', { style: styles.label }, t('outputFormat')),
-                  React.createElement(
-                    'select',
-                    {
-                      value: draft.outputFormat,
-                      onChange: function (event) {
-                        update('outputFormat', String(event.target.value))
-                      },
-                      style: mergeStyle(styles.input, styles.select),
-                    },
-                    FORMAT_OPTIONS.map(function (option) {
-                      return React.createElement('option', { key: option.value, value: option.value }, option.label)
-                    }),
-                  ),
+                  'div',
+                  { className: 'dsh-pi-row' },
+                  React.createElement('span', { className: 'dsh-pi-label' }, t('outputFormat')),
+                  React.createElement('span', { className: 'dsh-pi-control' }, formatSwitch),
                 ),
-                React.createElement(
-                  'label',
-                  { style: styles.row },
-                  React.createElement('span', { style: styles.label }, t('quality')),
-                  React.createElement(
-                    'span',
-                    { style: styles.control },
-                    React.createElement('input', {
-                      type: 'range',
-                      min: 0.1,
-                      max: 1,
-                      step: 0.01,
-                      value: draft.quality,
-                      disabled: qualityDisabled,
-                      onChange: function (event) {
-                        update('quality', Number(event.target.value))
-                      },
-                      style: qualityDisabled ? mergeStyle(styles.range, styles.rangeDisabled) : styles.range,
-                    }),
-                    React.createElement(
-                      'span',
-                      { style: qualityDisabled ? mergeStyle(styles.readout, styles.readoutDisabled) : styles.readout },
-                      qualityDisabled ? '—' : Math.round(draft.quality * 100) + '%',
-                    ),
-                  ),
-                ),
-                React.createElement(Hint, { key: 'qualityHint' }, t('qualityHint')),
-                React.createElement(Hint, { key: 'formatTip', tone: 'strong' }, t(formatTipKey(draft.outputFormat))),
+                React.createElement(Hint, { key: 'formatTip', tone: 'strong' }, t(formatTipKey(current.outputFormat))),
+                qualityRow,
               ),
               React.createElement(
                 Section,
                 { key: 'limits', title: t('groupLimits') },
-                React.createElement(NumberRow, {
+                React.createElement(NumberField, {
                   key: 'maxFiles',
                   label: t('maxFiles'),
-                  value: draft.maxFiles,
+                  value: current.maxFiles,
                   min: 1,
                   max: 8,
                   step: 1,
                   hint: '1–8',
-                  onChange: function (event) {
-                    if (event.target.value === '') return
-                    var value = Number(event.target.value)
-                    if (Number.isFinite(value)) update('maxFiles', value)
+                  onCommit: function (value) {
+                    return applyPatch({ maxFiles: value }).maxFiles
                   },
                 }),
-                React.createElement(NumberRow, {
+                React.createElement(NumberField, {
                   key: 'maxSide',
                   label: t('maxSide'),
-                  value: draft.maxSide,
+                  value: current.maxSide,
                   min: 512,
                   max: 8192,
                   step: 256,
                   hint: '512–8192',
-                  onChange: function (event) {
-                    if (event.target.value === '') return
-                    var value = Number(event.target.value)
-                    if (Number.isFinite(value)) update('maxSide', value)
+                  onCommit: function (value) {
+                    return applyPatch({ maxSide: value }).maxSide
                   },
                 }),
               ),
               React.createElement(
                 'div',
-                { key: 'advanced', style: styles.advanced },
-                advancedToggle,
-                advancedOpen
-                  ? React.createElement(
-                      'div',
-                      { style: styles.advancedBody },
-                      React.createElement('div', { style: styles.subhead }, t('groupConvert')),
-                      React.createElement(
-                        'div',
-                        { style: styles.checkGrid },
-                        ['convertXpm', 'convertBmp', 'convertSvg', 'convertIco'].map(function (key) {
-                          return React.createElement(CheckRow, {
-                            key: key,
-                            label: t(key),
-                            checked: draft[key] === true,
-                            onChange: function (event) {
-                              update(key, event.target.checked)
-                            },
-                          })
-                        }),
-                      ),
-                      React.createElement('div', { style: styles.subhead }, t('groupSystem')),
-                      React.createElement(CheckRow, {
-                        key: 'logConversions',
-                        label: t('logConversions'),
-                        checked: draft.logConversions === true,
-                        onChange: function (event) {
-                          update('logConversions', event.target.checked)
-                        },
-                      }),
-                      React.createElement(Hint, { key: 'formatHint', tone: 'strong' }, t('formatHint')),
-                    )
-                  : null,
-              ),
-              React.createElement(
-                Section,
-                { key: 'actions', title: t('groupActions') },
+                { key: 'advanced', className: 'dsh-pi-adv' },
                 React.createElement(
-                  'div',
-                  { style: styles.buttons },
-                  React.createElement(
-                    'button',
-                    {
-                      key: 'save',
-                      type: 'button',
-                      disabled: !dirty,
-                      style: !dirty
-                        ? mergeStyle(styles.buttonPrimary, styles.buttonDisabled)
-                        : hovered === 'save'
-                          ? mergeStyle(styles.buttonPrimary, styles.buttonPrimaryHover)
-                          : styles.buttonPrimary,
-                      onMouseEnter: function () {
-                        setHovered('save')
-                      },
-                      onMouseLeave: function () {
-                        setHovered('')
-                      },
-                      onClick: save,
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsh-pi-adv-toggle',
+                    'aria-expanded': advancedOpen,
+                    onClick: function () {
+                      setAdvancedOpen(!advancedOpen)
                     },
-                    t('save'),
+                  },
+                  React.createElement(
+                    'span',
+                    { className: 'dsh-pi-adv-title' },
+                    t('groupAdvanced'),
+                    advancedCustom ? React.createElement('span', { className: 'dsh-pi-badge' }, t('customized')) : null,
                   ),
                   React.createElement(
-                    'button',
-                    {
-                      key: 'reset',
-                      type: 'button',
-                      style: hovered === 'reset' ? mergeStyle(styles.button, styles.buttonHover) : styles.button,
-                      onMouseEnter: function () {
-                        setHovered('reset')
-                      },
-                      onMouseLeave: function () {
-                        setHovered('')
-                      },
-                      onClick: reset,
-                    },
-                    t('reset'),
+                    'span',
+                    { className: 'dsh-pi-adv-more' },
+                    advancedOpen ? t('lessHints') : t('moreHints'),
                   ),
-                  statusNode,
                 ),
+                advancedBody,
               ),
-              React.createElement('div', { key: 'note', style: styles.note }, t('note')),
               React.createElement(
                 'div',
-                { key: 'star', style: styles.starRow },
-                React.createElement('span', { key: 'prompt', style: styles.starPrompt }, t('starPrompt')),
+                { key: 'footer', className: 'dsh-pi-footer' },
+                React.createElement(
+                  'span',
+                  {
+                    role: 'status',
+                    'aria-live': 'polite',
+                    className: 'dsh-pi-footer-note' + statusTone,
+                  },
+                  footerText,
+                ),
+                React.createElement(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsh-pi-btn',
+                    'data-armed': resetArmed ? 'true' : undefined,
+                    title: t('reset'),
+                    onClick: handleReset,
+                  },
+                  resetArmed ? t('resetConfirm') : t('reset'),
+                ),
+              ),
+              React.createElement(
+                'div',
+                { key: 'star', className: 'dsh-pi-star' },
+                React.createElement('span', { className: 'dsh-pi-star-prompt' }, t('starPrompt')),
                 React.createElement(
                   'a',
                   {
-                    key: 'link',
                     href: REPO_URL,
                     target: '_blank',
                     rel: 'noopener noreferrer',
-                    style: styles.starLink,
+                    className: 'dsh-pi-star-link',
                   },
                   t('starLink'),
                 ),
@@ -2027,15 +1836,8 @@
               var effective = api.getSettings()
               return React.createElement(
                 'div',
-                { style: styles.summary },
-                t('summary') +
-                  ' · ' +
-                  t(effective.enabled ? 'summaryEnabled' : 'summaryDisabled') +
-                  ' · ' +
-                  formatLabel(effective.outputFormat) +
-                  ' ' +
-                  Math.round(effective.quality * 100) +
-                  '%',
+                { className: 'dsh-pi-summary' },
+                t('summary') + ' · ' + summaryText(effective, t),
               )
             }
             return React.createElement(SettingsForm, { t: t })
