@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-30
+
+### Fixed
+
+- DSH 0.4 compatibility: `engines.dsh` now allows `<0.5.0-0` (adding `>=0.4.0-rc.1 <0.5.0-0`), and `dsh.compatibility.dshReleases` records the release tested on 0.4.0-rc.1.
+- Removed the stale `@deepseek-ai/dsh-client-ui-settings-plugins` entry from `dsh.client.inject`; that package was removed in DSH 0.2.2.
+- Synced the host requirement wording in all seven READMEs and the current upper bound in the release checklist.
+
 ## [0.8.0] - 2026-12-25
 
 ### Added

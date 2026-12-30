@@ -102,7 +102,7 @@ Replace `<profile>` with the profile your app actually runs.
 
 > 🔄 **Reload the page after installing** (`Ctrl+R`, or `Cmd+R` on macOS): the client module is injected only when the renderer loads, so a freshly installed plugin intercepts nothing until you reload.
 
-**Host requirements:** DSH must satisfy the `engines.dsh` range declared in the package (0.2.0-rc.2 and later 0.2.x versions, before 0.4.0) and Node >= 20; per-release compatibility is declared in `dsh.compatibility.dshReleases`. On an unsupported DSH version the plugin is not loaded, and the plugin detail page says so.
+**Host requirements:** DSH must satisfy the `engines.dsh` range declared in the package (0.2.x from 0.2.0-rc.2 through 0.4.x; 0.4.0-rc.1 verified) and Node >= 20; per-release compatibility is declared in `dsh.compatibility.dshReleases`. On an unsupported DSH version the plugin is not loaded, and the plugin detail page says so.
 
 ## Verify it works
 

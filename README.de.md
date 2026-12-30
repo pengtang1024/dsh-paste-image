@@ -102,7 +102,7 @@ Ersetzen Sie `<profile>` durch das Profil, in dem Ihre App läuft.
 
 > 🔄 **Nach der Installation die Seite neu laden** (`Ctrl+R`, unter macOS `Cmd+R`): Das Client-Modul wird nur beim Laden des Renderers eingeschleust; ohne Neuladen fängt das Plugin nichts ab.
 
-**Host-Anforderungen:** DSH muss die im Paket deklarierte `engines.dsh` erfüllen (alle 0.2.x-Versionen ab 0.2.0-rc.2 bis vor 0.4.0), Node >= 20; die Versions-für-Version-Kompatibilität steht in `dsh.compatibility.dshReleases`. Ist die DSH-Version unpassend, wird das Plugin nicht geladen, und die Plugin-Detailseite zeigt einen entsprechenden Hinweis.
+**Host-Anforderungen:** DSH muss die im Paket deklarierte `engines.dsh` erfüllen (alle 0.2.x-Versionen ab 0.2.0-rc.2 bis 0.4.x; 0.4.0-rc.1 geprüft), Node >= 20; die Versions-für-Version-Kompatibilität steht in `dsh.compatibility.dshReleases`. Ist die DSH-Version unpassend, wird das Plugin nicht geladen, und die Plugin-Detailseite zeigt einen entsprechenden Hinweis.
 
 ## Funktion prüfen
 

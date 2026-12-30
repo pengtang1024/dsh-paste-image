@@ -102,7 +102,7 @@ Remplacez `<profile>` par le profil utilisé par votre application.
 
 > 🔄 **Rechargez la page après l'installation** (`Ctrl+R`, ou `Cmd+R` sous macOS) : le module client n'est injecté qu'au chargement du processus de rendu ; sans rechargement, le plugin n'intercepte rien.
 
-**Prérequis hôte :** DSH doit satisfaire la plage `engines.dsh` déclarée dans le paquet (les versions 0.2.x à partir de 0.2.0-rc.2, avant 0.4.0) et Node >= 20 ; la compatibilité version par version figure dans `dsh.compatibility.dshReleases`. Si la version de DSH ne convient pas, le plugin n'est pas chargé et la page de détail l'indique.
+**Prérequis hôte :** DSH doit satisfaire la plage `engines.dsh` déclarée dans le paquet (les versions 0.2.x à partir de 0.2.0-rc.2 jusqu'à 0.4.x ; 0.4.0-rc.1 vérifié) et Node >= 20 ; la compatibilité version par version figure dans `dsh.compatibility.dshReleases`. Si la version de DSH ne convient pas, le plugin n'est pas chargé et la page de détail l'indique.
 
 ## Vérifier que ça fonctionne
 

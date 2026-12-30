@@ -29,7 +29,7 @@ npm run format:check            # CI runs the same thing
 
 > 🚦 **CI gate:** also confirm the GitHub Actions run for the newest `master` commit is green — even if everything passes locally, a red CI run blocks the release.
 
-- **DSH compatibility check.** Before widening the `engines.dsh` upper bound or adding a release to `dsh.compatibility.dshReleases`, install the plugin on that exact DSH version, run it and verify a paste (ideally also drop and the settings page). The current `engines.dsh` upper bound is `<0.4.0-0`, so DSH 0.4 will be blocked the day it ships; do not widen it to 0.4.x until that verification has been done.
+- **DSH compatibility check.** Before widening the `engines.dsh` upper bound or adding a release to `dsh.compatibility.dshReleases`, install the plugin on that exact DSH version, run it and verify a paste (ideally also drop and the settings page). The current `engines.dsh` already includes `>=0.4.0-rc.1 <0.5.0-0` (verified on 0.4.0-rc.1); do not widen it to 0.5.x before 0.5 ships.
 
 ## Cut the release
 

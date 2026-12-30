@@ -29,7 +29,7 @@ npm run format:check            # CI runs the same thing
 
 > 🚦 **CI 门禁：** 同时确认最新 `master` 提交对应的 GitHub Actions 运行是绿的——即使本地全部通过，只要 CI 红了，这次发布就不能发。
 
-- **DSH 兼容性检查。** 在放宽 `engines.dsh` 上限或向 `dsh.compatibility.dshReleases` 新增版本之前，必须先在对应的 DSH 版本上实际安装并运行插件、完成粘贴验证（同时确认拖放与设置页）。当前 `engines.dsh` 上限是 `<0.4.0-0`，DSH 0.4 一发布就会被挡在门外；验证通过之前不要把上限放宽到 0.4.x。
+- **DSH 兼容性检查。** 在放宽 `engines.dsh` 上限或向 `dsh.compatibility.dshReleases` 新增版本之前，必须先在对应的 DSH 版本上实际安装并运行插件、完成粘贴验证（同时确认拖放与设置页）。当前 `engines.dsh` 已包含 `>=0.4.0-rc.1 <0.5.0-0`（在 0.4.0-rc.1 上实测），0.5 发布前不要放宽到 0.5.x。
 
 ## 发版流程
 

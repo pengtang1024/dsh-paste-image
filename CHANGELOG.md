@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-30
+
+### 修复
+
+- 兼容 DSH 0.4：`engines.dsh` 放宽到 `<0.5.0-0`（新增 `>=0.4.0-rc.1 <0.5.0-0`），`dsh.compatibility.dshReleases` 增加已在 0.4.0-rc.1 实测通过的条目。
+- 移除 `dsh.client.inject` 里在 DSH 0.2.2 已删除的 `@deepseek-ai/dsh-client-ui-settings-plugins` 陈旧条目。
+- 同步七语 README 的宿主要求说明与发版检查里的当前版本上限。
+
 ## [0.8.0] - 2026-12-25
 
 ### 新增

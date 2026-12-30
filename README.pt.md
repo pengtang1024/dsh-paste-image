@@ -102,7 +102,7 @@ Substitua `<profile>` pelo profile em que o seu app roda.
 
 > 🔄 **Recarregue a página depois de instalar** (`Ctrl+R`, ou `Cmd+R` no macOS): o módulo do cliente só é injetado quando o renderer carrega, então um plugin recém-instalado não intercepta nada até você recarregar.
 
-**Requisitos do host:** o DSH precisa satisfazer o intervalo `engines.dsh` declarado no pacote (cobre as versões 0.2.x a partir da 0.2.0-rc.2, até antes da 0.4.0), e Node >= 20; a compatibilidade por versão está em `dsh.compatibility.dshReleases` no pacote. Em uma versão não suportada do DSH, o plugin não é carregado e a página de detalhes exibe o aviso correspondente.
+**Requisitos do host:** o DSH precisa satisfazer o intervalo `engines.dsh` declarado no pacote (cobre as versões 0.2.x a partir da 0.2.0-rc.2 até 0.4.x; 0.4.0-rc.1 verificado), e Node >= 20; a compatibilidade por versão está em `dsh.compatibility.dshReleases` no pacote. Em uma versão não suportada do DSH, o plugin não é carregado e a página de detalhes exibe o aviso correspondente.
 
 ## Verifique se funciona
 

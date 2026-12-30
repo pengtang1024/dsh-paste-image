@@ -1,6 +1,6 @@
 {
   "name": "dsh-paste-image",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Paste or drop images whose declared type is XPM, BMP or DIB, SVG, ICO, TIFF or simply wrong: the renderer sniffs the real bytes and re-encodes them to PNG, JPEG or WebP (WebP by default) before the attachment whitelist sees them.",
   "category": "productivity",
   "keywords": [
@@ -50,13 +50,12 @@
       "inject": [
         "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-slots",
-        "@deepseek-ai/dsh-client-ui-settings-plugins",
         "@deepseek-ai/dsh-client-ui-plugin-manager",
         "@deepseek-ai/dsh-client-locale"
       ]
     },
     "engines": {
-      "dsh": ">=0.2.0-rc.2 <0.4.0-0 || >=0.2.1-rc.2 <0.4.0-0 || >=0.2.2-rc.1 <0.4.0-0"
+      "dsh": ">=0.2.0-rc.2 <0.4.0-0 || >=0.2.1-rc.2 <0.4.0-0 || >=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"
     },
     "compatibility": {
       "dshReleases": {
@@ -72,7 +71,8 @@
         "0.2.2-rc.5": "compatible",
         "0.3.0-rc.1": "compatible",
         "0.3.0-rc.2": "compatible",
-        "0.3.0-rc.3": "compatible"
+        "0.3.0-rc.3": "compatible",
+        "0.4.0-rc.1": "compatible"
       }
     }
   },
@@ -99,7 +99,7 @@
   "author": "pengtang1024",
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.0-rc.2 <0.4.0-0 || >=0.2.1-rc.2 <0.4.0-0 || >=0.2.2-rc.1 <0.4.0-0"
+    "dsh": ">=0.2.0-rc.2 <0.4.0-0 || >=0.2.1-rc.2 <0.4.0-0 || >=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"
   },
   "license": "MIT"
 }
