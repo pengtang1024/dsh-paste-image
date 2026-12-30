@@ -311,6 +311,16 @@ function stopBrowser(launched) {
   })
 }
 
+// 浏览器进程退出后，其子进程可能还在写 profile 目录；重试删除并在仍失败时只告警，
+// 不让临时目录清理掩盖真正的用例结果。
+function removeProfileDir(dir) {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  } catch (error) {
+    console.error(`清理临时浏览器目录失败（不影响冒烟结果）: ${error.message}`)
+  }
+}
+
 async function run() {
   if (typeof WebSocket !== 'function' || typeof fetch !== 'function') {
     console.error('需要 Node 22+：当前运行时缺少全局 WebSocket/fetch')
@@ -376,7 +386,7 @@ async function run() {
   } finally {
     if (cdp) cdp.close()
     await stopBrowser(launched)
-    rmSync(launched.profileDir, { recursive: true, force: true })
+    removeProfileDir(launched.profileDir)
   }
 }
 
